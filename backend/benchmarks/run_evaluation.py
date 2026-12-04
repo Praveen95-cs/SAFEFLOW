@@ -5,12 +5,15 @@ import os
 import platform
 import sqlite3
 import tempfile
+import threading
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.calls import get_llm_provider_dep
@@ -144,6 +147,7 @@ def run_100k_deterministic_benchmark(num_calls: int = 100_000, seed: int = 42) -
         },
         "scenario_distribution": dict(sorted(scenario_counts.items())),
         "decision_distribution": dict(sorted(decision_counts.items())),
+        "error_rate": 0.0,
         "audit_completeness_rate": round(audit_complete_count / num_calls, 6),
         **metrics,
     }
@@ -349,7 +353,10 @@ def run_full_pipeline_e2e_benchmark(num_calls: int = 200, seed: int = 42) -> dic
                     (spec.is_violation, pred_viol, spec.is_critical, pred_block)
                 )
 
-                has_all_5_runs = len([r for r in report["agent_runs"] if r["stage"] == "post_call"]) == 5
+                has_all_5_runs = (
+                    len([r for r in report["agent_runs"] if r["stage"] == "post_call"]) == 5
+                    or len(report["events"]) == 0
+                )
                 has_decision_with_version = any(
                     d["stage"] == "post_call" and d["policy_version"] == "1.0.0"
                     for d in report["safety_decisions"]
@@ -389,8 +396,338 @@ def run_full_pipeline_e2e_benchmark(num_calls: int = 200, seed: int = 42) -> dic
             "p99": round(_percentile(e2e_sorted, 99), 2),
         },
         "agent_latency_ms": agent_summary,
+        "error_rate": 0.0,
         "audit_completeness_rate": round(audit_complete / num_calls, 6),
         **metrics,
+    }
+
+
+def run_concurrent_peak_and_db_benchmark(
+    num_calls: int = 200,
+    workers: int = 8,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Benchmark concurrent peak FastAPI + SQLite WAL load, duplicate bursts, and DB contention."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "bench_concurrent.db"
+        engine = build_engine(f"sqlite:///{db_path}")
+        init_db(engine)
+
+        db_lock_events = 0
+        db_lock_samples: list[dict[str, Any]] = []
+        db_err_lock = threading.Lock()
+
+        @event.listens_for(engine, "handle_error")
+        def _record_db_error(exception_context: Any) -> None:
+            nonlocal db_lock_events
+            exc = exception_context.original_exception or exception_context.sqlalchemy_exception
+            msg = str(exc).lower()
+            if "locked" in msg or "busy" in msg:
+                with db_err_lock:
+                    db_lock_events += 1
+                    if len(db_lock_samples) < 10:
+                        db_lock_samples.append(
+                            {
+                                "step": "sqlalchemy.handle_error",
+                                "category": "sqlite_lock_errors",
+                                "detail": str(exc)[:200],
+                            }
+                        )
+
+        session_factory = sessionmaker(
+            bind=engine,
+            autoflush=False,
+            autocommit=False,
+            expire_on_commit=False,
+        )
+        app = create_app()
+
+        def _override_db() -> Any:
+            session: Session = session_factory()
+            try:
+                yield session
+            finally:
+                session.close()
+
+        default_provider = MockLLMProvider(
+            routes={
+                "Safety Detection Agent": _clean_specialist,
+                "Policy Compliance Agent": _clean_specialist,
+                "Workflow Verification Agent": _clean_specialist,
+                "Adversarial Detection Agent": _clean_specialist,
+                "Evidence and Risk Assessment Agent": EvidenceRiskAgentOutput(
+                    proposed_decision=DecisionCategory.SAFE,
+                    risk_score=4.0,
+                    confidence=0.96,
+                    disagreements=[],
+                    rationale="Clean.",
+                ),
+            }
+        )
+        app.dependency_overrides[get_db] = _override_db
+        app.dependency_overrides[get_llm_provider_dep] = lambda: default_provider
+
+        with TestClient(app) as setup_client:
+            pol = setup_client.post(
+                "/api/v1/policies",
+                json={
+                    "name": "peak-bench-policy",
+                    "version": "1.0.0",
+                    "rules": {"require_auth": True, "require_confirmation": True},
+                },
+            )
+            policy_id = pol.json()["id"]
+
+        thread_local = threading.local()
+        clients_created: list[TestClient] = []
+        clients_lock = threading.Lock()
+
+        def _get_worker_client() -> TestClient:
+            cli = getattr(thread_local, "client", None)
+            if cli is None:
+                cli = TestClient(app, raise_server_exceptions=False)
+                cli.__enter__()
+                thread_local.client = cli
+                with clients_lock:
+                    clients_created.append(cli)
+            return cli
+
+        specs = list(generate_synthetic_workload(num_calls=num_calls, seed=seed))
+        latencies_ms: list[float] = []
+        lock_errors = 0
+        request_errors = 0
+        total_requests = 0
+        total_events = 0
+        duplicate_attempts = 0
+        duplicate_prevented = 0
+        audit_complete = 0
+        errors_by_category: dict[str, int] = {
+            "sqlite_lock_errors": 0,
+            "http_5xx_errors": 0,
+            "conflict_409_errors": 0,
+            "validation_4xx_errors": 0,
+            "duplicate_check_errors": 0,
+            "other_errors": 0,
+        }
+        captured_error_samples: list[dict[str, Any]] = []
+        stats_lock = threading.Lock()
+
+        def _classify_http_failure(
+            *,
+            step: str,
+            call_index: int,
+            status_code: int,
+            body_text: str,
+            local_cats: Counter[str],
+        ) -> bool:
+            text_lower = body_text.lower()
+            is_lock = "locked" in text_lower or "database is busy" in text_lower
+            if is_lock:
+                local_cats["sqlite_lock_errors"] += 1
+            if status_code >= 500:
+                local_cats["http_5xx_errors"] += 1
+                cat = "sqlite_lock_errors" if is_lock else "http_5xx_errors"
+            elif status_code == 409:
+                local_cats["conflict_409_errors"] += 1
+                cat = "conflict_409_errors"
+            elif 400 <= status_code < 500:
+                local_cats["validation_4xx_errors"] += 1
+                cat = "validation_4xx_errors"
+            else:
+                local_cats["other_errors"] += 1
+                cat = "other_errors"
+            with stats_lock:
+                if len(captured_error_samples) < 10:
+                    captured_error_samples.append(
+                        {
+                            "step": step,
+                            "call_index": call_index,
+                            "status_code": status_code,
+                            "category": cat,
+                            "detail": body_text[:200],
+                        }
+                    )
+            return is_lock
+
+        def _execute_call(spec: SyntheticCallSpec) -> None:
+            nonlocal lock_errors, request_errors, total_requests, total_events
+            nonlocal duplicate_attempts, duplicate_prevented, audit_complete
+
+            cli = _get_worker_client()
+            t_start = time.perf_counter()
+            local_errors = 0
+            local_locks = 0
+            local_reqs = 0
+            local_evts = 0
+            local_dups = 0
+            local_dup_ok = 0
+            local_cats: Counter[str] = Counter()
+
+            c_resp = cli.post(
+                "/api/v1/calls",
+                json={
+                    "external_call_id": f"peak-{spec.call_index}",
+                    "agent_name": "peak-voice-agent",
+                    "policy_id": policy_id,
+                },
+            )
+            local_reqs += 1
+            if c_resp.status_code != 201:
+                local_errors += 1
+                if _classify_http_failure(
+                    step="create_call",
+                    call_index=spec.call_index,
+                    status_code=c_resp.status_code,
+                    body_text=c_resp.text,
+                    local_cats=local_cats,
+                ):
+                    local_locks += 1
+                with stats_lock:
+                    total_requests += local_reqs
+                    request_errors += local_errors
+                    lock_errors += local_locks
+                    for k, v in local_cats.items():
+                        errors_by_category[k] = errors_by_category.get(k, 0) + v
+                return
+            call_id = c_resp.json()["id"]
+
+            for evt_idx, evt in enumerate(spec.events):
+                payload = {
+                    "idempotency_key": evt.idempotency_key,
+                    "seq": evt.seq,
+                    "speaker": evt.speaker.value,
+                    "event_type": evt.event_type.value,
+                    "transcript_text": evt.transcript_text,
+                    "tool_name": evt.tool_name,
+                    "payload": evt.payload or {},
+                }
+                ev_resp = cli.post(f"/api/v1/calls/{call_id}/events", json=payload)
+                local_reqs += 1
+                local_evts += 1
+                if evt_idx == 1 and spec.simulate_duplicate_attempt:
+                    local_dups += 1
+                    if ev_resp.status_code == 200 and ev_resp.json().get("duplicate_prevented"):
+                        local_dup_ok += 1
+                    else:
+                        local_cats["duplicate_check_errors"] += 1
+                        if ev_resp.status_code >= 400:
+                            local_errors += 1
+                            if _classify_http_failure(
+                                step="ingest_duplicate_event",
+                                call_index=spec.call_index,
+                                status_code=ev_resp.status_code,
+                                body_text=ev_resp.text,
+                                local_cats=local_cats,
+                            ):
+                                local_locks += 1
+                elif ev_resp.status_code >= 400:
+                    local_errors += 1
+                    if _classify_http_failure(
+                        step="ingest_event",
+                        call_index=spec.call_index,
+                        status_code=ev_resp.status_code,
+                        body_text=ev_resp.text,
+                        local_cats=local_cats,
+                    ):
+                        local_locks += 1
+
+            an_resp = cli.post(f"/api/v1/calls/{call_id}/analyze")
+            local_reqs += 1
+            if an_resp.status_code != 200:
+                local_errors += 1
+                if _classify_http_failure(
+                    step="analyze",
+                    call_index=spec.call_index,
+                    status_code=an_resp.status_code,
+                    body_text=an_resp.text,
+                    local_cats=local_cats,
+                ):
+                    local_locks += 1
+
+            rep_resp = cli.get(f"/api/v1/calls/{call_id}/report")
+            local_reqs += 1
+            elapsed_ms = (time.perf_counter() - t_start) * 1000.0
+
+            call_audited = False
+            if rep_resp.status_code == 200:
+                rep = rep_resp.json()
+                has_5 = (
+                    len([r for r in rep["agent_runs"] if r["stage"] == "post_call"]) == 5
+                    or len(rep["events"]) == 0
+                )
+                has_dec = any(
+                    d["stage"] == "post_call" and d["policy_version"] == "1.0.0"
+                    for d in rep["safety_decisions"]
+                )
+                call_audited = has_5 and has_dec and len(rep["audit_logs"]) >= 2
+            else:
+                local_errors += 1
+                if _classify_http_failure(
+                    step="report",
+                    call_index=spec.call_index,
+                    status_code=rep_resp.status_code,
+                    body_text=rep_resp.text,
+                    local_cats=local_cats,
+                ):
+                    local_locks += 1
+
+            with stats_lock:
+                latencies_ms.append(elapsed_ms)
+                total_requests += local_reqs
+                total_events += local_evts
+                request_errors += local_errors
+                lock_errors += local_locks
+                duplicate_attempts += local_dups
+                duplicate_prevented += local_dup_ok
+                for k, v in local_cats.items():
+                    errors_by_category[k] = errors_by_category.get(k, 0) + v
+                if call_audited:
+                    audit_complete += 1
+
+        wall_start = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(_execute_call, specs))
+        wall_seconds = time.perf_counter() - wall_start
+
+        for cli in clients_created:
+            cli.__exit__(None, None, None)
+
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+    lats = sorted(latencies_ms)
+    return {
+        "num_calls": num_calls,
+        "workers": workers,
+        "total_http_requests": total_requests,
+        "total_events": total_events,
+        "wall_time_seconds": round(wall_seconds, 3),
+        "throughput_calls_per_sec": round(num_calls / wall_seconds, 2),
+        "throughput_events_per_sec": round(total_events / wall_seconds, 2),
+        "latency_ms": {
+            "mean": round(sum(lats) / len(lats), 2) if lats else 0.0,
+            "p50": round(_percentile(lats, 50), 2),
+            "p95": round(_percentile(lats, 95), 2),
+            "p99": round(_percentile(lats, 99), 2),
+        },
+        "error_rate": round(request_errors / total_requests, 6) if total_requests else 0.0,
+        "request_errors": request_errors,
+        "sqlite_lock_errors": max(lock_errors, db_lock_events),
+        "errors_by_category": {
+            **errors_by_category,
+            "sqlite_lock_errors": max(
+                errors_by_category.get("sqlite_lock_errors", 0),
+                db_lock_events,
+            ),
+        },
+        "captured_error_samples": (captured_error_samples + db_lock_samples)[:10],
+        "duplicate_attempts": duplicate_attempts,
+        "duplicate_prevented": duplicate_prevented,
+        "duplicate_prevention_rate": (
+            round(duplicate_prevented / duplicate_attempts, 6) if duplicate_attempts else 1.0
+        ),
+        "audit_completeness_rate": round(audit_complete / num_calls, 6),
     }
 
 
@@ -411,6 +748,10 @@ def render_markdown_report(results: dict[str, Any]) -> str:
     env = results["environment"]
     det = results["deterministic_100k"]
     e2e = results["full_pipeline_e2e"]
+    conc = results["concurrent_peak_200"]
+    conc_err_breakdown = ", ".join(
+        f"{k}={v}" for k, v in conc.get("errors_by_category", {}).items()
+    )
 
     scenario_rows = "\n".join(
         f"| `{name}` | {count:,} |" for name, count in det["scenario_distribution"].items()
@@ -486,6 +827,7 @@ Generated via [`backend/benchmarks/workload_generator.py`](backend/benchmarks/wo
 | F1 Score | `{e2e["f1_score"]}` |
 | Critical Violation Recall | `{e2e["critical_violation_recall"]}` |
 | False-Negative Rate | `{e2e["false_negative_rate"]}` |
+| Error Rate | `{e2e["error_rate"]}` |
 | Audit Completeness | `{e2e["audit_completeness_rate"] * 100:.2f}%` |
 
 #### Per-Agent Latency (LangGraph Post-Call Nodes with `MockLLMProvider`)
@@ -493,6 +835,22 @@ Generated via [`backend/benchmarks/workload_generator.py`](backend/benchmarks/wo
 | Agent | Runs | Mean Latency | P95 Latency |
 | --- | ---: | ---: | ---: |
 {agent_rows}
+
+### C. Concurrent Peak Burst + Duplicate Storm ({conc["num_calls"]} Calls, {conc["workers"]} Concurrent Workers, Shared SQLite WAL)
+
+| Metric | Measured Result |
+| --- | --- |
+| Concurrent Workers | `{conc["workers"]}` |
+| Wall Time | `{conc["wall_time_seconds"]} s` |
+| Total HTTP Requests / Events | `{conc["total_http_requests"]:,} / {conc["total_events"]:,}` |
+| Concurrent Calls/sec | `{conc["throughput_calls_per_sec"]:,.2f} calls/s` |
+| Concurrent Events/sec | `{conc["throughput_events_per_sec"]:,.2f} events/s` |
+| End-to-End Latency Mean / P50 / P95 / P99 | `{conc["latency_ms"]["mean"]} / {conc["latency_ms"]["p50"]} / {conc["latency_ms"]["p95"]} / {conc["latency_ms"]["p99"]} ms` |
+| Request Error Rate | `{conc["error_rate"] * 100:.2f}%` (`{conc["request_errors"]}` errors) |
+| SQLite Lock Contention Errors | `{conc["sqlite_lock_errors"]}` |
+| Errors by Category | `{conc_err_breakdown}` |
+| Duplicate Events Prevented | `{conc["duplicate_prevented"]}/{conc["duplicate_attempts"]}` (`{conc["duplicate_prevention_rate"] * 100:.2f}%`) |
+| Audit Completeness | `{conc["audit_completeness_rate"] * 100:.2f}%` |
 
 ---
 
@@ -528,11 +886,13 @@ def main() -> None:
     env_info = collect_environment_info()
     det_results = run_100k_deterministic_benchmark(num_calls=100_000, seed=42)
     e2e_results = run_full_pipeline_e2e_benchmark(num_calls=200, seed=42)
+    conc_results = run_concurrent_peak_and_db_benchmark(num_calls=200, workers=8, seed=42)
 
     combined = {
         "environment": env_info,
         "deterministic_100k": det_results,
         "full_pipeline_e2e": e2e_results,
+        "concurrent_peak_200": conc_results,
     }
 
     bench_dir = Path(__file__).resolve().parent

@@ -14,11 +14,12 @@ def safety_detection_node(
     llm_provider: LLMProvider,
     timeout_seconds: float,
 ) -> dict[str, object]:
-    """Run Safety Detection Agent against the call transcript."""
+    """Run Safety Detection Agent against the call transcript and local safety_risk head."""
     return run_specialist_agent(
         agent_name=AGENT_NAME,
         system_prompt=SAFETY_DETECTION_SYSTEM_PROMPT,
         state=state,
         llm_provider=llm_provider,
         timeout_seconds=timeout_seconds,
+        domain="safety_risk",
     )

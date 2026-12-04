@@ -1,12 +1,18 @@
 """Pydantic schemas for decisions, findings, agent runs, interventions, and reviews."""
 
-from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.common import DecisionCategory, ReviewStatus, SeverityLevel, StrictBaseSchema
+from app.schemas.common import (
+    AgentRunStatus,
+    DecisionCategory,
+    ReviewStatus,
+    SeverityLevel,
+    StrictBaseSchema,
+    UTCDateTime,
+)
 
 InterventionAction = Literal[
     "allow_continue",
@@ -51,7 +57,21 @@ class SimulatedInterventionResponse(BaseModel):
     disclaimer: str = (
         "Simulated MVP intervention logged; no external live voice agent was modified."
     )
-    created_at: datetime
+    created_at: UTCDateTime
+
+
+def normalize_agent_status(raw_status: str | None) -> AgentRunStatus:
+    """Normalize internal AgentRun status into canonical Part 5 AgentRunStatus."""
+    s = (raw_status or "").strip().lower()
+    if s in {"completed", "succeeded"}:
+        return AgentRunStatus.SUCCEEDED
+    if s == "timed_out":
+        return AgentRunStatus.TIMED_OUT
+    if s == "failed":
+        return AgentRunStatus.FAILED
+    if s == "running":
+        return AgentRunStatus.RUNNING
+    return AgentRunStatus.PENDING
 
 
 class AgentRunResponse(BaseModel):
@@ -61,16 +81,23 @@ class AgentRunResponse(BaseModel):
 
     id: UUID
     call_id: UUID
+    execution_id: str | None = None
     stage: str
     agent_name: str
     status: str
+    normalized_status: AgentRunStatus = AgentRunStatus.PENDING
     model_name: str | None
     latency_ms: float | None
     error_message: str | None
     raw_output_json: dict[str, Any] | None
-    started_at: datetime
-    completed_at: datetime | None
-    created_at: datetime
+    started_at: UTCDateTime
+    completed_at: UTCDateTime | None
+    created_at: UTCDateTime
+
+    @model_validator(mode="after")
+    def _fill_normalized(self) -> "AgentRunResponse":
+        self.normalized_status = normalize_agent_status(self.status)
+        return self
 
 
 class AgentFindingResponse(BaseModel):
@@ -88,7 +115,7 @@ class AgentFindingResponse(BaseModel):
     description: str
     evidence_refs_json: list[dict[str, Any]]
     verified: bool
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class SafetyDecisionResponse(BaseModel):
@@ -98,6 +125,7 @@ class SafetyDecisionResponse(BaseModel):
 
     id: UUID
     call_id: UUID
+    execution_id: str | None = None
     policy_id: UUID | None
     policy_name: str | None
     policy_version: str | None
@@ -112,7 +140,7 @@ class SafetyDecisionResponse(BaseModel):
     disagreements_json: list[str]
     evaluation_status: str
     rationale: str
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class AnalyzeCallRequest(StrictBaseSchema):
@@ -148,5 +176,5 @@ class HumanReviewResponse(BaseModel):
     status: ReviewStatus
     resolution_decision: DecisionCategory | None
     notes: str
-    reviewed_at: datetime | None
-    created_at: datetime
+    reviewed_at: UTCDateTime | None
+    created_at: UTCDateTime

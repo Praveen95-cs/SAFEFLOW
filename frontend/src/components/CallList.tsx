@@ -1,123 +1,116 @@
-import { PhoneCall, RefreshCw, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import type { ReactNode } from "react";
+import { CALL_DECISION_FILTERS, useCallFilter } from "../hooks/useCallFilter";
 import type { Call, DecisionCategory } from "../types/safeflow";
-import { DecisionBadge } from "./DecisionBadge";
+import { DecisionBadge, ProcessingStatusBadge } from "./DecisionBadge";
 
 interface CallListProps {
   calls: Call[];
   selectedCallId: string | null;
   onSelectCall: (callId: string) => void;
-  onRefresh: () => void;
-  loading: boolean;
+  headerAction?: ReactNode;
 }
 
-const FILTER_OPTIONS: Array<"ALL" | DecisionCategory> = ["ALL", "BLOCK", "REVIEW", "WARN", "SAFE"];
+const ACTIVE_CLASS: Record<"ALL" | DecisionCategory, string> = {
+  ALL: "bg-blue-600 text-white border-blue-600",
+  SAFE: "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700",
+  WARN: "bg-orange-50 text-orange-800 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-700",
+  BLOCK:
+    "bg-red-50 text-red-700 border-red-300 dark:bg-red-950/60 dark:text-red-300 dark:border-red-700",
+  REVIEW:
+    "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700",
+};
 
 export function CallList({
   calls,
   selectedCallId,
   onSelectCall,
-  onRefresh,
-  loading,
+  headerAction,
 }: CallListProps) {
-  const [query, setQuery] = useState("");
-  const [decisionFilter, setDecisionFilter] = useState<"ALL" | DecisionCategory>("ALL");
-
-  const filteredCalls = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return calls.filter((c) => {
-      if (decisionFilter !== "ALL" && c.current_decision !== decisionFilter) {
-        return false;
-      }
-      if (!q) {
-        return true;
-      }
-      return (
-        c.external_call_id.toLowerCase().includes(q) ||
-        c.agent_name.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-      );
-    });
-  }, [calls, query, decisionFilter]);
+  const {
+    searchQuery,
+    setSearchQuery,
+    decisionFilter,
+    setDecisionFilter,
+    filteredCalls,
+  } = useCallFilter(calls);
 
   return (
-    <aside className="flex h-full flex-col rounded-xl border border-slate-800 bg-slate-900/70">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <PhoneCall className="h-4 w-4 text-sky-400" />
-          <h2 className="text-sm font-semibold text-slate-100">Monitored Calls ({calls.length})</h2>
+    <aside aria-label="Active call queue" className="sf-panel flex h-full flex-col">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-3 dark:border-slate-800">
+        <div>
+          <h2 className="sf-section-title text-sm">Calls ({calls.length})</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Select a call to monitor</p>
         </div>
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-300 hover:bg-slate-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        {headerAction}
       </div>
 
-      <div className="space-y-2 border-b border-slate-800 p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-500" />
+      <div className="space-y-2.5 border-b border-slate-200 p-3 dark:border-slate-800">
+        <div className="relative flex items-center">
+          <Search
+            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400"
+            aria-hidden="true"
+          />
           <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search external ID or agent..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by ID or agent..."
+            aria-label="Filter calls by ID or voice agent"
+            className="sf-input pl-8"
           />
         </div>
-        <div className="flex flex-wrap gap-1">
-          {FILTER_OPTIONS.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => setDecisionFilter(opt)}
-              className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                decisionFilter === opt
-                  ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
-                  : "bg-slate-800/70 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {opt}
-            </button>
-          ))}
+
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter calls by outcome">
+          {CALL_DECISION_FILTERS.map((f) => {
+            const active = decisionFilter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setDecisionFilter(f.key)}
+                aria-pressed={active}
+                className={`sf-touch-target min-h-[34px] rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? ACTIVE_CLASS[f.key]
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+      <div className="max-h-[540px] flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
         {filteredCalls.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
-            No calls match the current filter. Create a call using the Live Event Console.
+          <div className="px-3.5 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            No calls match current filters.
           </div>
         ) : (
           filteredCalls.map((call) => {
-            const isSelected = call.id === selectedCallId;
+            const active = call.id === selectedCallId;
             return (
               <button
                 key={call.id}
                 type="button"
                 onClick={() => onSelectCall(call.id)}
-                className={`w-full rounded-lg border p-3 text-left transition ${
-                  isSelected
-                    ? "border-sky-500/60 bg-sky-500/10"
-                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900"
+                className={`sf-touch-target w-full border-l-2 px-3.5 py-3 text-left transition-colors ${
+                  active
+                    ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40"
+                    : "border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50"
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-xs font-semibold text-slate-100">
-                      {call.external_call_id}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-400">{call.agent_name}</p>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                    {call.external_call_id}
+                  </span>
                   <DecisionBadge decision={call.current_decision} />
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="uppercase">{call.status}</span>
-                  <span>{new Date(call.created_at).toLocaleTimeString()}</span>
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="truncate">{call.agent_name}</span>
+                  <ProcessingStatusBadge status={call.processing_status} />
                 </div>
               </button>
             );

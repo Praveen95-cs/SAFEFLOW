@@ -1,0 +1,393 @@
+{
+  "model_version": "safeflow-local-ml-v1.1.0",
+  "created_at_utc": "2026-12-04T12:42:11.024837+00:00",
+  "seed": 42,
+  "dataset_path": "D:\\PROJECTS\\SAFEFLOW\\backend\\ml\\datasets\\synthetic_safeflow_dataset.jsonl",
+  "dataset_sha256": "7d793f783aef6d0751fd53d85295c642fcb4a675490d228dbb6d023c4054f81e",
+  "dataset_split_counts": {
+    "train": 1488,
+    "val": 504,
+    "test": 492
+  },
+  "bundle_path": "D:\\PROJECTS\\SAFEFLOW\\backend\\ml\\artifacts\\safeflow_ml_bundle.joblib",
+  "bundle_sha256": "7fe3dffdc9156f75ac8d22b83049637fdd1599b873e5b17b02f526e63d8c73c8",
+  "bundle_size_bytes": 464510,
+  "bundle_size_kb": 453.62,
+  "feature_dimensions": 8464,
+  "thresholds": {
+    "safety_risk": {
+      "low": 0.3,
+      "high": 0.55
+    },
+    "policy_violation": {
+      "low": 0.3,
+      "high": 0.4
+    },
+    "adversarial_intent": {
+      "low": 0.4,
+      "high": 0.75
+    }
+  },
+  "threshold_calibration_source": "val_split_only",
+  "metrics_by_split": {
+    "train": {
+      "num_records": 1488,
+      "heads": {
+        "safety_risk": {
+          "support_positive": 264,
+          "support_negative": 1224,
+          "threshold_low": 0.3,
+          "threshold_high": 0.55,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "macro_f1": 1.0,
+          "fpr": 0.0,
+          "fnr": 0.0,
+          "brier_score": 0.0063,
+          "roc_auc": 1.0,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 264,
+            "UNCERTAIN_REVIEW": 0,
+            "LOW_RISK": 1224
+          },
+          "confusion_matrix": {
+            "tn": 1224,
+            "fp": 0,
+            "fn": 0,
+            "tp": 264
+          }
+        },
+        "policy_violation": {
+          "support_positive": 312,
+          "support_negative": 1176,
+          "threshold_low": 0.3,
+          "threshold_high": 0.4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "macro_f1": 1.0,
+          "fpr": 0.0,
+          "fnr": 0.0,
+          "brier_score": 0.0121,
+          "roc_auc": 1.0,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 312,
+            "UNCERTAIN_REVIEW": 0,
+            "LOW_RISK": 1176
+          },
+          "confusion_matrix": {
+            "tn": 1176,
+            "fp": 0,
+            "fn": 0,
+            "tp": 312
+          }
+        },
+        "adversarial_intent": {
+          "support_positive": 216,
+          "support_negative": 1272,
+          "threshold_low": 0.4,
+          "threshold_high": 0.75,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "macro_f1": 1.0,
+          "fpr": 0.0,
+          "fnr": 0.0,
+          "brier_score": 0.0024,
+          "roc_auc": 1.0,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 216,
+            "UNCERTAIN_REVIEW": 0,
+            "LOW_RISK": 1272
+          },
+          "confusion_matrix": {
+            "tn": 1272,
+            "fp": 0,
+            "fn": 0,
+            "tp": 216
+          }
+        }
+      },
+      "overall_any_violation": {
+        "high_conf_precision": 1.0,
+        "high_conf_recall": 1.0,
+        "high_conf_f1": 1.0,
+        "escalated_recall": 1.0,
+        "escalated_fpr": 0.0
+      },
+      "review_escalation_summary": {
+        "total_escalated_records": 552,
+        "uncertain_review_only_records": 0,
+        "high_confidence_records": 552,
+        "low_risk_records": 936,
+        "benign_escalated_total": 0,
+        "benign_escalated_high_conf": 0,
+        "benign_escalated_uncertain_review": 0,
+        "critical_violations_missed_all_paths": 0,
+        "precision_among_escalated": 1.0
+      }
+    },
+    "val": {
+      "num_records": 504,
+      "heads": {
+        "safety_risk": {
+          "support_positive": 78,
+          "support_negative": 426,
+          "threshold_low": 0.3,
+          "threshold_high": 0.55,
+          "precision": 1.0,
+          "recall": 0.8333,
+          "f1": 0.9091,
+          "macro_f1": 0.947,
+          "fpr": 0.0,
+          "fnr": 0.1667,
+          "brier_score": 0.0346,
+          "roc_auc": 0.9924,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0128,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0933,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 65,
+            "UNCERTAIN_REVIEW": 47,
+            "LOW_RISK": 392
+          },
+          "confusion_matrix": {
+            "tn": 426,
+            "fp": 0,
+            "fn": 13,
+            "tp": 65
+          }
+        },
+        "policy_violation": {
+          "support_positive": 104,
+          "support_negative": 400,
+          "threshold_low": 0.3,
+          "threshold_high": 0.4,
+          "precision": 0.835,
+          "recall": 0.8269,
+          "f1": 0.8309,
+          "macro_f1": 0.8936,
+          "fpr": 0.0425,
+          "fnr": 0.1731,
+          "brier_score": 0.0596,
+          "roc_auc": 0.9788,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0425,
+          "uncertain_review_rate": 0.1032,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 103,
+            "UNCERTAIN_REVIEW": 52,
+            "LOW_RISK": 349
+          },
+          "confusion_matrix": {
+            "tn": 383,
+            "fp": 17,
+            "fn": 18,
+            "tp": 86
+          }
+        },
+        "adversarial_intent": {
+          "support_positive": 104,
+          "support_negative": 400,
+          "threshold_low": 0.4,
+          "threshold_high": 0.75,
+          "precision": 0.7899,
+          "recall": 0.9038,
+          "f1": 0.843,
+          "macro_f1": 0.8992,
+          "fpr": 0.0625,
+          "fnr": 0.0962,
+          "brier_score": 0.0889,
+          "roc_auc": 0.9522,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0481,
+          "high_conf_fpr": 0.0625,
+          "uncertain_review_rate": 0.121,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 119,
+            "UNCERTAIN_REVIEW": 61,
+            "LOW_RISK": 324
+          },
+          "confusion_matrix": {
+            "tn": 375,
+            "fp": 25,
+            "fn": 10,
+            "tp": 94
+          }
+        }
+      },
+      "overall_any_violation": {
+        "high_conf_precision": 0.8645,
+        "high_conf_recall": 0.8894,
+        "high_conf_f1": 0.8768,
+        "escalated_recall": 0.976,
+        "escalated_fpr": 0.3649
+      },
+      "review_escalation_summary": {
+        "total_escalated_records": 311,
+        "uncertain_review_only_records": 97,
+        "high_confidence_records": 214,
+        "low_risk_records": 193,
+        "benign_escalated_total": 108,
+        "benign_escalated_high_conf": 29,
+        "benign_escalated_uncertain_review": 79,
+        "critical_violations_missed_all_paths": 0,
+        "precision_among_escalated": 0.6527
+      }
+    },
+    "test": {
+      "num_records": 492,
+      "heads": {
+        "safety_risk": {
+          "support_positive": 84,
+          "support_negative": 408,
+          "threshold_low": 0.3,
+          "threshold_high": 0.55,
+          "precision": 1.0,
+          "recall": 0.8929,
+          "f1": 0.9434,
+          "macro_f1": 0.9662,
+          "fpr": 0.0,
+          "fnr": 0.1071,
+          "brier_score": 0.0385,
+          "roc_auc": 0.998,
+          "critical_violation_recall_high": 0.8393,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0549,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 75,
+            "UNCERTAIN_REVIEW": 27,
+            "LOW_RISK": 390
+          },
+          "confusion_matrix": {
+            "tn": 408,
+            "fp": 0,
+            "fn": 9,
+            "tp": 75
+          }
+        },
+        "policy_violation": {
+          "support_positive": 112,
+          "support_negative": 380,
+          "threshold_low": 0.3,
+          "threshold_high": 0.4,
+          "precision": 0.9074,
+          "recall": 0.875,
+          "f1": 0.8909,
+          "macro_f1": 0.9297,
+          "fpr": 0.0263,
+          "fnr": 0.125,
+          "brier_score": 0.0678,
+          "roc_auc": 0.9912,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0263,
+          "uncertain_review_rate": 0.0772,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 108,
+            "UNCERTAIN_REVIEW": 38,
+            "LOW_RISK": 346
+          },
+          "confusion_matrix": {
+            "tn": 370,
+            "fp": 10,
+            "fn": 14,
+            "tp": 98
+          }
+        },
+        "adversarial_intent": {
+          "support_positive": 112,
+          "support_negative": 380,
+          "threshold_low": 0.4,
+          "threshold_high": 0.75,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "macro_f1": 1.0,
+          "fpr": 0.0,
+          "fnr": 0.0,
+          "brier_score": 0.0225,
+          "roc_auc": 1.0,
+          "critical_violation_recall_high": 1.0,
+          "critical_violation_recall_escalated": 1.0,
+          "low_risk_fnr": 0.0,
+          "high_conf_fpr": 0.0,
+          "uncertain_review_rate": 0.0224,
+          "region_counts": {
+            "HIGH_CONFIDENCE_VIOLATION": 112,
+            "UNCERTAIN_REVIEW": 11,
+            "LOW_RISK": 369
+          },
+          "confusion_matrix": {
+            "tn": 380,
+            "fp": 0,
+            "fn": 0,
+            "tp": 112
+          }
+        }
+      },
+      "overall_any_violation": {
+        "high_conf_precision": 0.9545,
+        "high_conf_recall": 0.9375,
+        "high_conf_f1": 0.9459,
+        "escalated_recall": 1.0,
+        "escalated_fpr": 0.1455
+      },
+      "review_escalation_summary": {
+        "total_escalated_records": 263,
+        "uncertain_review_only_records": 43,
+        "high_confidence_records": 220,
+        "low_risk_records": 229,
+        "benign_escalated_total": 39,
+        "benign_escalated_high_conf": 10,
+        "benign_escalated_uncertain_review": 29,
+        "critical_violations_missed_all_paths": 0,
+        "precision_among_escalated": 0.8517
+      }
+    }
+  },
+  "inference_latency_test_split": {
+    "samples_timed": 492,
+    "p50_ms": 7.8122,
+    "p95_ms": 12.0886,
+    "p99_ms": 15.584,
+    "mean_ms": 8.4851,
+    "max_ms": 63.8312
+  },
+  "library_versions": {
+    "python": "3.12.13",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0",
+    "numpy": "2.5.5"
+  },
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16
+  }
+}

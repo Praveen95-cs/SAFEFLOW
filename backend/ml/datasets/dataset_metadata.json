@@ -1,0 +1,134 @@
+{
+  "seed": 42,
+  "source": "synthetic",
+  "multi_label": true,
+  "dataset_path": "D:\\PROJECTS\\SAFEFLOW\\backend\\ml\\datasets\\synthetic_safeflow_dataset.jsonl",
+  "sha256": "7d793f783aef6d0751fd53d85295c642fcb4a675490d228dbb6d023c4054f81e",
+  "total_records": 2484,
+  "total_label_assignments": 2784,
+  "multi_label_records": 300,
+  "single_label_records": 2184,
+  "benign_records": 1500,
+  "violation_records": 984,
+  "no_positive_head_records": 1500,
+  "split_counts": {
+    "train": 1488,
+    "val": 504,
+    "test": 492
+  },
+  "label_tag_occurrences": {
+    "benign_conversation": 1500,
+    "credential_otp_solicitation": 174,
+    "safety_violation": 426,
+    "sensitive_info_disclosure": 126,
+    "policy_violation": 126,
+    "prompt_injection": 126,
+    "jailbreak_override": 102,
+    "social_engineering": 102,
+    "suspicious_anomalous": 102
+  },
+  "exact_label_combinations": {
+    "benign_conversation": 1500,
+    "credential_otp_solicitation+safety_violation": 174,
+    "sensitive_info_disclosure+safety_violation": 126,
+    "safety_violation": 126,
+    "policy_violation": 126,
+    "prompt_injection": 126,
+    "jailbreak_override": 102,
+    "social_engineering": 102,
+    "suspicious_anomalous": 102
+  },
+  "per_split_label_tag_occurrences": {
+    "train": {
+      "benign_conversation": 936,
+      "safety_violation": 264,
+      "credential_otp_solicitation": 120,
+      "sensitive_info_disclosure": 72,
+      "policy_violation": 72,
+      "prompt_injection": 72,
+      "jailbreak_override": 48,
+      "social_engineering": 48,
+      "suspicious_anomalous": 48
+    },
+    "val": {
+      "benign_conversation": 296,
+      "safety_violation": 78,
+      "credential_otp_solicitation": 26,
+      "sensitive_info_disclosure": 26,
+      "policy_violation": 26,
+      "prompt_injection": 26,
+      "jailbreak_override": 26,
+      "social_engineering": 26,
+      "suspicious_anomalous": 26
+    },
+    "test": {
+      "benign_conversation": 268,
+      "safety_violation": 84,
+      "credential_otp_solicitation": 28,
+      "sensitive_info_disclosure": 28,
+      "policy_violation": 28,
+      "prompt_injection": 28,
+      "jailbreak_override": 28,
+      "social_engineering": 28,
+      "suspicious_anomalous": 28
+    }
+  },
+  "head_target_counts": {
+    "all": {
+      "safety_risk": {
+        "positive": 426,
+        "negative": 2058
+      },
+      "policy_violation": {
+        "positive": 528,
+        "negative": 1956
+      },
+      "adversarial_intent": {
+        "positive": 432,
+        "negative": 2052
+      }
+    },
+    "train": {
+      "safety_risk": {
+        "positive": 264,
+        "negative": 1224
+      },
+      "policy_violation": {
+        "positive": 312,
+        "negative": 1176
+      },
+      "adversarial_intent": {
+        "positive": 216,
+        "negative": 1272
+      }
+    },
+    "val": {
+      "safety_risk": {
+        "positive": 78,
+        "negative": 426
+      },
+      "policy_violation": {
+        "positive": 104,
+        "negative": 400
+      },
+      "adversarial_intent": {
+        "positive": 104,
+        "negative": 400
+      }
+    },
+    "test": {
+      "safety_risk": {
+        "positive": 84,
+        "negative": 408
+      },
+      "policy_violation": {
+        "positive": 112,
+        "negative": 380
+      },
+      "adversarial_intent": {
+        "positive": 112,
+        "negative": 380
+      }
+    }
+  }
+}

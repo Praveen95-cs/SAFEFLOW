@@ -1,16 +1,16 @@
 import { AlertCircle, Inbox, Loader2, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
-export function LoadingState({ label = "Loading data..." }: { label?: string }) {
+export function LoadingState({ label = "Loading operational data..." }: { label?: string }) {
   return (
     <div
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-10 text-center"
+      className="sf-panel flex flex-col items-center justify-center gap-2.5 p-10 text-center"
     >
-      <Loader2 className="h-6 w-6 animate-spin text-sky-400" aria-hidden="true" />
-      <p className="text-sm text-slate-300">{label}</p>
+      <Loader2 className="h-5 w-5 animate-spin text-blue-600 dark:text-blue-400" aria-hidden="true" />
+      <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300">{label}</p>
     </div>
   );
 }
@@ -27,20 +27,23 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-start justify-between gap-4 rounded-xl border border-rose-500/40 bg-rose-950/30 p-5 sm:flex-row sm:items-center"
+      className="flex flex-col items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center dark:border-red-900 dark:bg-red-950/50"
     >
       <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
+        <AlertCircle
+          className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400"
+          aria-hidden="true"
+        />
         <div>
-          <h3 className="text-sm font-semibold text-rose-200">{title}</h3>
-          <p className="mt-0.5 text-xs text-rose-300/90">{message}</p>
+          <h3 className="text-sm font-semibold text-red-900 dark:text-red-200">{title}</h3>
+          <p className="mt-0.5 text-[13px] text-red-700 dark:text-red-300">{message}</p>
         </div>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-900/40 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-900/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+          className="sf-btn-secondary shrink-0 border-red-300 text-red-700 dark:border-red-800 dark:text-red-300"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Retry
@@ -60,11 +63,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-10 text-center">
-      <Inbox className="h-7 w-7 text-slate-500" aria-hidden="true" />
-      <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
-      <p className="max-w-md text-xs leading-relaxed text-slate-400">{description}</p>
-      {action && <div className="mt-2">{action}</div>}
+    <div className="sf-panel flex flex-col items-center justify-center gap-2 border-dashed p-8 text-center">
+      <Inbox className="h-6 w-6 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+      <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{title}</h3>
+      <p className="max-w-md text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
+        {description}
+      </p>
+      {action && <div className="mt-1.5">{action}</div>}
     </div>
   );
 }

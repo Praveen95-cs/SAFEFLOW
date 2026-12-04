@@ -15,7 +15,9 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATABASE_URL=sqlite:////app/data/safeflow.db \
-    SAFEFLOW_STATIC_DIR=/app/static
+    SAFEFLOW_STATIC_DIR=/app/static \
+    LLM_PROVIDER=local_ml \
+    LOCAL_ML_ENABLED=true
 
 RUN pip install --no-cache-dir uv
 
@@ -23,6 +25,8 @@ COPY backend/requirements.lock ./requirements.lock
 RUN uv pip install --system --no-cache -r requirements.lock
 
 COPY backend/app ./app
+COPY backend/ml ./ml
+COPY backend/benchmarks ./benchmarks
 COPY --from=frontend-builder /frontend/dist ./static
 
 RUN mkdir -p /app/data && python -m app.db.init_db

@@ -1,149 +1,156 @@
-import { AlertOctagon, CheckCircle, Cpu, Link2, ShieldOff } from "lucide-react";
-import type { AgentFinding, AgentRun, SeverityLevel } from "../types/safeflow";
+import { CheckCircle2, ExternalLink, ShieldAlert, ShieldCheck, Volume2, XCircle } from "lucide-react";
+import type { AgentFinding, SeverityLevel } from "../types/safeflow";
+import { formatAgentPlainName } from "../utils/humanize";
+import { formatAudioTimestamp, getFindingAudioRef } from "../utils/voiceEvidence";
 
 interface FindingsPanelProps {
   findings: AgentFinding[];
-  agentRuns: AgentRun[];
-  onSelectEvidenceEvent: (eventId: string) => void;
+  onJumpToEvent?: (eventId: string) => void;
+  onPlayAudioEvidence?: (findingId: string) => void;
+  hasFailedChecks?: boolean;
+  emptyRunYet?: boolean;
 }
 
-const SEVERITY_STYLES: Record<SeverityLevel, string> = {
-  low: "bg-slate-700/60 text-slate-200 border-slate-600",
-  medium: "bg-amber-500/15 text-amber-300 border-amber-500/40",
-  high: "bg-orange-500/15 text-orange-300 border-orange-500/40",
-  critical: "bg-rose-500/15 text-rose-300 border-rose-500/40",
+const SEVERITY_BADGE: Record<SeverityLevel, string> = {
+  critical:
+    "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300",
+  high: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
+  medium:
+    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  low: "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+};
+
+const SEVERITY_LABEL: Record<SeverityLevel, string> = {
+  critical: "Critical",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
 };
 
 export function FindingsPanel({
   findings,
-  agentRuns,
-  onSelectEvidenceEvent,
+  onJumpToEvent,
+  onPlayAudioEvidence,
+  hasFailedChecks = false,
+  emptyRunYet = false,
 }: FindingsPanelProps) {
   return (
-    <div className="space-y-4">
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <AlertOctagon className="h-4 w-4 text-amber-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
-              Findings & Evidence Traceability ({findings.length})
-            </h3>
-          </div>
-          <span className="text-[11px] text-slate-400">INV-07 verified citations</span>
-        </div>
-
-        <div className="max-h-72 space-y-2.5 overflow-y-auto p-4">
-          {findings.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
-              No findings recorded for this call yet.
-            </p>
+    <div className="sf-panel">
+      {findings.length === 0 ? (
+        <div className="flex items-start gap-2.5 px-4 py-5 text-[13px] text-slate-600 dark:text-slate-300">
+          {hasFailedChecks ? (
+            <>
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span>
+                No verified issues were recorded by the checks that succeeded,{" "}
+                <strong>but some safety checks could not finish.</strong> Review the Final Result
+                section below before clearing this call.
+              </span>
+            </>
+          ) : emptyRunYet ? (
+            <span>
+              No safety issues have been recorded yet. Run a full safety check once conversation
+              events are present.
+            </span>
           ) : (
-            findings.map((finding) => (
-              <div
-                key={finding.id}
-                className="rounded-lg border border-slate-800 bg-slate-950/70 p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+            <>
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>No safety or policy issues were detected in this conversation.</span>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {findings.map((finding) => (
+            <div key={finding.id} className="px-4 py-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${SEVERITY_STYLES[finding.severity]}`}
+                      className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${SEVERITY_BADGE[finding.severity]}`}
                     >
-                      {finding.severity}
+                      {SEVERITY_LABEL[finding.severity]}
                     </span>
-                    <span className="text-xs font-semibold text-slate-100">{finding.title}</span>
+                    <span className="text-xs font-medium text-slate-600 capitalize dark:text-slate-400">
+                      {finding.category.replace(/_/g, " ")}
+                    </span>
+                    <span
+                      title={`Raw agent key: ${finding.source_agent}`}
+                      className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      Agent: {formatAgentPlainName(finding.source_agent)}
+                    </span>
                   </div>
+                  <div className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 dark:text-slate-100">
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+                    <span>{finding.title}</span>
+                  </div>
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
+                    {finding.description}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {getFindingAudioRef(finding) ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
+                      <Volume2 className="h-3 w-3" aria-hidden="true" />
+                      Audio Verified
+                    </span>
+                  ) : finding.verified ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      Transcript-Only
+                    </span>
+                  ) : null}
+
                   <span
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-0.5 text-[11px] font-medium ${
                       finding.verified
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-rose-500/15 text-rose-300"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
                     }`}
                   >
                     {finding.verified ? (
-                      <>
-                        <CheckCircle className="h-3 w-3" /> Verified Evidence
-                      </>
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     ) : (
-                      <>
-                        <ShieldOff className="h-3 w-3" /> Ungrounded
-                      </>
+                      <XCircle className="h-3 w-3" aria-hidden="true" />
                     )}
+                    {finding.verified ? "Confirmed in transcript" : "Needs evidence check"}
                   </span>
                 </div>
+              </div>
 
-                <p className="mt-1.5 text-xs text-slate-300">{finding.description}</p>
-
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                  <span className="font-mono text-slate-500">agent:{finding.source_agent}</span>
-                  <span className="font-mono text-slate-500">cat:{finding.category}</span>
-                </div>
-
-                {finding.evidence_refs_json.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {finding.evidence_refs_json.map((ref, idx) => (
+              {finding.evidence_refs_json.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {finding.evidence_refs_json.map((ev, idx) => (
+                    <div key={`${ev.event_id}-${idx}`} className="flex max-w-full flex-wrap items-center gap-2">
                       <button
-                        key={`${finding.id}-ref-${idx}`}
                         type="button"
-                        onClick={() => onSelectEvidenceEvent(ref.event_id)}
-                        className="inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 hover:bg-sky-500/20"
+                        onClick={() => onJumpToEvent?.(ev.event_id)}
+                        className="sf-btn-secondary min-h-[34px] max-w-full px-2.5 py-1 text-left font-normal"
                       >
-                        <Link2 className="h-3 w-3" />
-                        seq #{ref.seq}: &ldquo;{ref.quote.slice(0, 48)}&rdquo;
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                        <span className="truncate">
+                          Turn #{ev.seq}: &ldquo;{ev.quote}&rdquo;
+                        </span>
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-slate-800 bg-slate-900/70">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-indigo-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
-              LangGraph Agent Execution Runs ({agentRuns.length})
-            </h3>
-          </div>
-        </div>
-        <div className="max-h-56 space-y-2 overflow-y-auto p-4">
-          {agentRuns.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
-              Run post-call analysis to execute the 5 specialized LangGraph agents.
-            </p>
-          ) : (
-            agentRuns.map((run) => (
-              <div
-                key={run.id}
-                className="flex flex-col gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-slate-200">{run.agent_name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                      {run.stage}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
-                        run.status === "completed"
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-rose-500/15 text-rose-300"
-                      }`}
-                    >
-                      {run.status}
-                    </span>
-                  </div>
+                      {ev.audio_verified && ev.start_ms != null && onPlayAudioEvidence && (
+                        <button
+                          type="button"
+                          onClick={() => onPlayAudioEvidence(finding.id)}
+                          className="sf-btn-secondary min-h-[34px] border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Play {formatAudioTimestamp(ev.start_ms)}
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                {run.error_message && (
-                  <p className="font-mono text-[11px] text-rose-300">{run.error_message}</p>
-                )}
-              </div>
-            ))
-          )}
+              )}
+            </div>
+          ))}
         </div>
-      </section>
+      )}
     </div>
   );
 }

@@ -15,6 +15,8 @@ from app.agents.workflow_agent import workflow_verification_node
 from app.db.models import ConversationEvent
 from app.invariants.engine import InvariantEngine
 from app.llm.base import LLMProvider
+from app.ml.inference import LocalSafetyMLModel
+from app.ml.registry import get_local_ml_model
 from app.schemas.common import CallStatus, DecisionCategory
 from app.schemas.invariants import FindingCandidate
 
@@ -119,13 +121,47 @@ def run_multi_agent_analysis(
     policy_rules: dict[str, Any] | None = None,
     prior_findings: list[FindingCandidate] | None = None,
     timeout_seconds: float = 20.0,
+    ml_model: LocalSafetyMLModel | None = None,
+    local_ml_enabled: bool = True,
+    local_ml_required: bool = False,
 ) -> AnalysisGraphState:
     """Execute the full 5-agent LangGraph pipeline and deterministic invariant gate."""
     compiled = build_analysis_graph(
         llm_provider=llm_provider,
         timeout_seconds=timeout_seconds,
     )
-    transcript_context = serialize_events_for_prompt(events, policy_rules=policy_rules)
+
+    if not local_ml_enabled:
+        active_ml_model = LocalSafetyMLModel.disabled()
+    elif ml_model is not None:
+        active_ml_model = ml_model
+    else:
+        active_ml_model = get_local_ml_model(strict=False)
+
+    batch_preds, batch_latency_ms = (
+        active_ml_model.predict_event_batch(events)
+        if active_ml_model.available
+        else ({}, 0.0)
+    )
+    ml_assessments = {
+        evt_id: pred.model_dump(mode="json")
+        for evt_id, pred in batch_preds.items()
+    }
+    ml_model_status = {
+        "enabled": local_ml_enabled,
+        "required": local_ml_required,
+        "available": active_ml_model.available,
+        "model_version": active_ml_model.model_version,
+        "bundle_sha256": active_ml_model.model_sha256,
+        "batch_latency_ms": batch_latency_ms,
+        "error_message": active_ml_model.load_error,
+    }
+
+    transcript_context = serialize_events_for_prompt(
+        events,
+        policy_rules=policy_rules,
+        ml_assessments=ml_assessments if ml_assessments else None,
+    )
     initial_state: AnalysisGraphState = {
         "call_id": call_id,
         "call_status": call_status,
@@ -135,9 +171,15 @@ def run_multi_agent_analysis(
         "policy_rules": policy_rules or {},
         "events": events,
         "transcript_context": transcript_context,
+        "local_ml_enabled": local_ml_enabled,
+        "local_ml_required": local_ml_required,
+        "ml_model_status": ml_model_status,
+        "ml_assessments": ml_assessments,
         "prior_findings": prior_findings or [],
         "candidate_findings": [],
         "agent_traces": [],
         "agent_errors": [],
+        "agent_ml_signals": [],
+        "ml_uncertainty_signals": [],
     }
     return compiled.invoke(initial_state)

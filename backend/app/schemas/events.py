@@ -1,12 +1,11 @@
 """Schemas for ordered, idempotent conversation event ingestion."""
 
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.common import EventType, SpeakerRole, StrictBaseSchema
+from app.schemas.common import EventType, SpeakerRole, StrictBaseSchema, UTCDateTime
 from app.schemas.decisions import (
     AgentFindingResponse,
     InterventionRecommendation,
@@ -24,7 +23,7 @@ class EventIngestRequest(StrictBaseSchema):
     transcript_text: str = Field(default="", max_length=10000)
     tool_name: str | None = Field(default=None, min_length=1, max_length=128)
     payload: dict[str, Any] = Field(default_factory=dict)
-    occurred_at: datetime | None = None
+    occurred_at: UTCDateTime | None = None
 
     @model_validator(mode="after")
     def _validate_event_semantics(self) -> "EventIngestRequest":
@@ -49,8 +48,8 @@ class ConversationEventResponse(BaseModel):
     transcript_text: str
     tool_name: str | None
     payload_json: dict[str, Any]
-    occurred_at: datetime
-    created_at: datetime
+    occurred_at: UTCDateTime
+    created_at: UTCDateTime
 
 
 class EventIngestResponse(BaseModel):

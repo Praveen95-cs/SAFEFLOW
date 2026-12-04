@@ -15,6 +15,9 @@ venv
 .ruff_cache
 backend/.packages
 backend/.venv
+backend/audio_vault
+backend/ml/whisper_cache
+audio_vault
 backend/safeflow.db*
 frontend/node_modules
 frontend/dist

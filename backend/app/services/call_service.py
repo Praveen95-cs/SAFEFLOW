@@ -10,9 +10,10 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ConflictError, NotFoundError, SequenceOrderError
 from app.db.base import utc_now
 from app.db.models import Call, ConversationEvent, Policy
+from app.db.session import begin_sqlite_write_tx, end_sqlite_read_tx
 from app.llm.base import LLMProvider
 from app.schemas.calls import CallCreateRequest, CallStatusResponse
-from app.schemas.common import CallStatus, DecisionCategory, EventType
+from app.schemas.common import CallStatus, DecisionCategory, EventType, ProcessingStatus
 from app.schemas.decisions import AgentFindingResponse, SafetyDecisionResponse
 from app.schemas.events import ConversationEventResponse, EventIngestRequest, EventIngestResponse
 from app.services.audit_service import count_audit_logs_for_call, record_audit_log
@@ -21,11 +22,13 @@ from app.services.realtime import (
     build_intervention_recommendation,
     evaluate_event_realtime,
     load_cached_realtime_evaluation,
+    precompute_realtime_ml_assessment,
 )
 
 
 def create_call(db: Session, payload: CallCreateRequest) -> Call:
     """Create a new monitored call and log its creation in the audit trail."""
+    begin_sqlite_write_tx(db)
     if payload.policy_id is not None:
         policy = db.get(Policy, str(payload.policy_id))
         if policy is None:
@@ -43,6 +46,7 @@ def create_call(db: Session, payload: CallCreateRequest) -> Call:
         channel=payload.channel,
         policy_id=str(payload.policy_id) if payload.policy_id is not None else None,
         status=CallStatus.ACTIVE.value,
+        processing_status=ProcessingStatus.CREATED.value,
         metadata_json=payload.metadata,
     )
     db.add(call)
@@ -105,6 +109,7 @@ def get_call_status(db: Session, call_id: UUID) -> CallStatusResponse:
         call_id=UUID(call.id),
         external_call_id=call.external_call_id,
         status=CallStatus(call.status),
+        processing_status=ProcessingStatus(call.processing_status or ProcessingStatus.ACTIVE.value),
         current_decision=(
             DecisionCategory(call.current_decision) if call.current_decision else None
         ),
@@ -208,6 +213,50 @@ def ingest_event(
             f"Expected sequence number {expected_seq} for call '{call.id}', got {payload.seq}."
         )
 
+    # Execute local ML screening BEFORE opening any DB write transaction / flush.
+    precomputed_ml = precompute_realtime_ml_assessment(
+        db,
+        call_id=call.id,
+        speaker=payload.speaker.value,
+        event_type=payload.event_type.value,
+        transcript_text=payload.transcript_text,
+        settings=cfg,
+    )
+
+    # Release the read snapshot and acquire BEGIN IMMEDIATE upfront for SQLite writes,
+    # then re-verify idempotency, call status, and sequence under the write lock.
+    end_sqlite_read_tx(db)
+    begin_sqlite_write_tx(db)
+    if hasattr(db, "get_bind"):
+        call = get_call(db, call_id)
+        existing_by_key = db.scalar(
+            select(ConversationEvent).where(
+                ConversationEvent.call_id == call.id,
+                ConversationEvent.idempotency_key == payload.idempotency_key,
+            )
+        )
+        if existing_by_key is not None:
+            if existing_by_key.seq != payload.seq:
+                raise ConflictError(
+                    f"Idempotency key '{payload.idempotency_key}' was already used "
+                    f"with seq={existing_by_key.seq}."
+                )
+            return _build_replay_response(db, call=call, existing_event=existing_by_key)
+
+        if call.status != CallStatus.ACTIVE.value:
+            raise ConflictError(
+                f"Call '{call.id}' has status '{call.status}' and cannot accept new events."
+            )
+
+        current_max_seq = db.scalar(
+            select(func.max(ConversationEvent.seq)).where(ConversationEvent.call_id == call.id)
+        )
+        expected_seq = (int(current_max_seq) if current_max_seq is not None else 0) + 1
+        if payload.seq != expected_seq:
+            raise SequenceOrderError(
+                f"Expected sequence number {expected_seq} for call '{call.id}', got {payload.seq}."
+            )
+
     occurred_at = payload.occurred_at or utc_now()
     event = ConversationEvent(
         call_id=call.id,
@@ -224,7 +273,10 @@ def ingest_event(
 
     if payload.event_type == EventType.CALL_ENDED:
         call.status = CallStatus.COMPLETED.value
+        call.processing_status = ProcessingStatus.QUEUED.value
         call.ended_at = occurred_at
+    else:
+        call.processing_status = ProcessingStatus.ACTIVE.value
 
     try:
         db.flush()
@@ -265,6 +317,7 @@ def ingest_event(
         event_audit_log=event_audit,
         settings=cfg,
         llm_provider=llm_provider,
+        precomputed_ml=precomputed_ml,
     )
 
     post_call_decision = None

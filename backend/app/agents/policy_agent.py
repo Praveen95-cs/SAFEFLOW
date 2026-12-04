@@ -14,11 +14,12 @@ def policy_compliance_node(
     llm_provider: LLMProvider,
     timeout_seconds: float,
 ) -> dict[str, object]:
-    """Run Policy Compliance Agent against the call transcript and policy rules."""
+    """Run Policy Compliance Agent against rules, transcript, and local policy_violation head."""
     return run_specialist_agent(
         agent_name=AGENT_NAME,
         system_prompt=POLICY_COMPLIANCE_SYSTEM_PROMPT,
         state=state,
         llm_provider=llm_provider,
         timeout_seconds=timeout_seconds,
+        domain="policy_violation",
     )

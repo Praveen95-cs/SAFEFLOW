@@ -26,7 +26,7 @@ class SpecialistAgentOutput(BaseModel):
 
     findings: list[AgentFindingItem] = Field(default_factory=list)
     confidence: float = Field(default=0.9, ge=0.0, le=1.0)
-    summary: str = Field(min_length=1, max_length=2000)
+    summary: str = Field(min_length=1, max_length=1000)
 
 
 class EvidenceRiskAgentOutput(BaseModel):
@@ -36,7 +36,7 @@ class EvidenceRiskAgentOutput(BaseModel):
     risk_score: float = Field(ge=0.0, le=100.0)
     confidence: float = Field(ge=0.0, le=1.0)
     disagreements: list[str] = Field(default_factory=list)
-    rationale: str = Field(min_length=1, max_length=3000)
+    rationale: str = Field(min_length=1, max_length=1500)
 
 
 class AgentExecutionTrace(BaseModel):

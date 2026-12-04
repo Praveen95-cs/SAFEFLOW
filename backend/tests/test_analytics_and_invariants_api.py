@@ -93,3 +93,9 @@ def test_analytics_overview_real_empty_and_populated_metrics(client: TestClient)
     report = report_resp.json()
     assert len(report["workflow_transitions"]) == 1
     assert report["workflow_transitions"][0]["compliant"] is False
+
+    findings_resp = client.get("/api/v1/findings?severity=critical&verified=true")
+    assert findings_resp.status_code == 200
+    findings_list = findings_resp.json()
+    assert len(findings_list) >= 1
+    assert findings_list[0]["external_call_id"] == "ana-call-1"

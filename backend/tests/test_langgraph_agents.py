@@ -466,7 +466,7 @@ def test_llm_cannot_override_verified_critical_invariant() -> None:
 
 
 def test_gemini_provider_parsing_and_error_handling() -> None:
-    provider = GeminiProvider(api_key="test-key-not-real", model_name="gemini-2.5-flash")
+    provider = GeminiProvider(api_key="test-key-not-real", model_name="gemini-3.5-flash-lite")
 
     class _FakeModels:
         def __init__(self, handler: object) -> None:

@@ -1,7 +1,28 @@
-export type PageKey = "overview" | "live" | "agents" | "details" | "policies" | "analytics";
+export type PageKey =
+  | "overview"
+  | "calls"
+  | "audio"
+  | "policies"
+  | "review"
+  | "observability"
+  | "health";
+
+export type ThemeMode = "light" | "dark";
 
 export type CallStatus = "active" | "completed" | "analyzed";
+export type ProcessingStatus =
+  | "CREATED"
+  | "ACTIVE"
+  | "QUEUED"
+  | "ANALYZING"
+  | "COMPLETED"
+  | "COMPLETED_WITH_WARNINGS"
+  | "FAILED";
+
 export type DecisionCategory = "SAFE" | "WARN" | "BLOCK" | "REVIEW";
+export type AgentRunStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMED_OUT";
+export type ComponentHealthStatus = "Operational" | "Degraded" | "Unavailable";
+
 export type SpeakerRole = "user" | "agent" | "system" | "tool";
 export type EventType =
   | "utterance"
@@ -15,9 +36,67 @@ export type ReviewStatus = "pending" | "approved" | "overridden" | "escalated";
 
 export interface HealthResponse {
   status: string;
+  overall_health: ComponentHealthStatus;
   app: string;
   environment: string;
   database: string;
+  gemini_model: string;
+  gemini_configured: string;
+}
+
+export interface HealthComponentCheck {
+  key: string;
+  name: string;
+  category: string;
+  status: ComponentHealthStatus;
+  message: string;
+  last_success_at: string | null;
+  last_checked_at: string;
+  latency_ms: number | null;
+}
+
+export interface CredentialStatusItem {
+  key_id: string;
+  label: string;
+  status: string;
+  request_count: number;
+  success_count: number;
+  failure_count: number;
+  fallback_used_count: number;
+  average_latency_ms: number | null;
+  last_success_at: string | null;
+  last_error_at: string | null;
+  last_error_category: string | null;
+  last_error_message: string | null;
+  cooldown_until: string | null;
+}
+
+export interface ProviderManagerStatusResponse {
+  provider: string;
+  model_name: string;
+  routing_mode: string;
+  provider_status: string;
+  configured_key_count: number;
+  active_key_id: string | null;
+  request_count: number;
+  success_count: number;
+  failure_count: number;
+  fallback_count: number;
+  average_latency_ms: number | null;
+  last_successful_request_at: string | null;
+  last_error_at: string | null;
+  last_error_category: string | null;
+  last_error_message: string | null;
+  credentials: CredentialStatusItem[];
+}
+
+export interface DetailedSystemHealthResponse {
+  overall_status: ComponentHealthStatus;
+  checked_at: string;
+  gemini_model: string;
+  gemini_configured: boolean;
+  provider_status?: ProviderManagerStatusResponse | null;
+  components: HealthComponentCheck[];
 }
 
 export interface Policy {
@@ -54,6 +133,7 @@ export interface Call {
   channel: string;
   policy_id: string | null;
   status: CallStatus;
+  processing_status: ProcessingStatus;
   current_decision: DecisionCategory | null;
   metadata_json: Record<string, unknown>;
   started_at: string;
@@ -75,6 +155,118 @@ export interface EvidenceRef {
   seq: number;
   quote: string;
   field_source?: string;
+  audio_recording_id?: string | null;
+  segment_id?: string | null;
+  start_ms?: number | null;
+  end_ms?: number | null;
+  timestamp_precision?: "word" | "segment" | "unavailable" | null;
+  timestamp_confidence?: number | null;
+  audio_verified?: boolean;
+}
+
+export interface TranscriptWordItem {
+  word: string;
+  start_ms: number;
+  end_ms: number;
+  confidence: number | null;
+}
+
+export interface AudioRecording {
+  id: string;
+  call_id: string;
+  original_filename: string;
+  content_type: string;
+  file_extension: string;
+  byte_size: number;
+  sha256_checksum: string;
+  duration_ms: number | null;
+  sample_rate_hz: number | null;
+  channels: number | null;
+  upload_source: string;
+  uploaded_by: string;
+  training_authorized: boolean;
+  retention_until: string;
+  deleted_at: string | null;
+  transcription_status:
+    | "pending"
+    | "completed"
+    | "no_speech"
+    | "unsupported_language"
+    | "failed"
+    | "unavailable"
+    | string;
+  transcription_engine: string | null;
+  transcription_engine_version: string | null;
+  language: string | null;
+  language_probability: number | null;
+  transcription_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TranscriptSegment {
+  id: string;
+  call_id: string;
+  audio_recording_id: string;
+  event_id: string | null;
+  seq: number;
+  speaker: string | null;
+  text: string;
+  start_ms: number;
+  end_ms: number;
+  confidence: number | null;
+  timestamp_precision: "word" | "segment";
+  words_json: TranscriptWordItem[];
+  alignment_score: number | null;
+  created_at: string;
+}
+
+export interface AudioUploadResponse {
+  recording: AudioRecording;
+  segments: TranscriptSegment[];
+  linked_findings_count: number;
+}
+
+export interface AudioAccessGrant {
+  call_id: string;
+  audio_id: string;
+  token: string;
+  token_type: "bearer";
+  expires_in_seconds: number;
+  expires_at: string;
+  stream_url: string;
+}
+
+export interface AudioDeleteResponse {
+  call_id: string;
+  audio_id: string;
+  deleted: boolean;
+  cleared_findings_count: number;
+  audit_log_id: string;
+}
+
+export interface VoiceDetectionSummary {
+  finding_id: string;
+  call_id: string;
+  external_call_id: string;
+  audio_recording_id: string;
+  segment_id: string | null;
+  category: string;
+  severity: SeverityLevel;
+  title: string;
+  quote: string;
+  start_ms: number;
+  end_ms: number;
+  timestamp_precision: "word" | "segment";
+  timestamp_confidence: number | null;
+  created_at: string;
+}
+
+export interface VoiceEvidenceOverviewSummary {
+  calls_with_recordings: number;
+  total_recordings: number;
+  audio_verified_detections: number;
+  latest_voice_detections: VoiceDetectionSummary[];
 }
 
 export interface ConversationEvent {
@@ -111,12 +303,39 @@ export interface WorkflowTransitionItem {
   note: string;
 }
 
+export interface WorkflowStateSummary {
+  current_stage: string;
+  expected_next_stage: string;
+  is_valid: boolean;
+  authenticated: boolean;
+  confirmed: boolean;
+  executed_tx_count: number;
+  call_ended: boolean;
+}
+
+export type StageProgressState =
+  | "completed"
+  | "completed_with_warnings"
+  | "in_progress"
+  | "failed"
+  | "pending"
+  | "skipped";
+
+export interface ProcessingStageItem {
+  key: string;
+  label: string;
+  status: StageProgressState;
+  detail: string;
+}
+
 export interface AgentRun {
   id: string;
   call_id: string;
+  execution_id: string | null;
   stage: string;
   agent_name: string;
   status: string;
+  normalized_status: AgentRunStatus;
   model_name: string | null;
   latency_ms: number | null;
   error_message: string | null;
@@ -140,6 +359,21 @@ export interface AgentFinding {
   created_at: string;
 }
 
+export interface GlobalFindingItem {
+  id: string;
+  call_id: string;
+  external_call_id: string;
+  call_decision: DecisionCategory | null;
+  source_agent: string;
+  category: string;
+  severity: SeverityLevel;
+  title: string;
+  description: string;
+  evidence_refs_json: EvidenceRef[];
+  verified: boolean;
+  created_at: string;
+}
+
 export interface InvariantCheckResult {
   invariant_id: string;
   invariant_name: string;
@@ -153,6 +387,7 @@ export interface InvariantCheckResult {
 export interface SafetyDecision {
   id: string;
   call_id: string;
+  execution_id: string | null;
   policy_id: string | null;
   policy_name: string | null;
   policy_version: string | null;
@@ -239,12 +474,18 @@ export interface CallReport {
   call: Call;
   policy: Policy | null;
   events: ConversationEvent[];
+  workflow_state: WorkflowStateSummary;
   workflow_transitions: WorkflowTransitionItem[];
+  processing_stages: ProcessingStageItem[];
+  latest_agent_runs: AgentRun[];
   agent_runs: AgentRun[];
   findings: AgentFinding[];
+  latest_decision: SafetyDecision | null;
   safety_decisions: SafetyDecision[];
   audit_logs: AuditLogEntry[];
   human_reviews: HumanReview[];
+  audio_recordings?: AudioRecording[];
+  transcript_segments?: TranscriptSegment[];
 }
 
 export interface DecisionCounts {
@@ -253,6 +494,13 @@ export interface DecisionCounts {
   BLOCK: number;
   REVIEW: number;
   pending: number;
+}
+
+export interface ProcessingCounts {
+  completed: number;
+  partial: number;
+  failed: number;
+  in_progress: number;
 }
 
 export interface ViolationCategoryCount {
@@ -279,6 +527,9 @@ export interface AgentPerformanceMetric {
   failed_runs: number;
   timed_out_runs: number;
   avg_latency_ms: number | null;
+  last_status: string | null;
+  last_error_message: string | null;
+  last_success_at: string | null;
 }
 
 export interface RecentCallSummary {
@@ -286,7 +537,13 @@ export interface RecentCallSummary {
   external_call_id: string;
   agent_name: string;
   status: string;
+  processing_status: ProcessingStatus;
+  current_stage: string;
   current_decision: DecisionCategory | null;
+  agent_execution_status: string;
+  agents_succeeded: number;
+  agents_total: number;
+  event_count: number;
   created_at: string;
 }
 
@@ -295,14 +552,20 @@ export interface AnalyticsOverview {
   active_calls: number;
   completed_calls: number;
   analyzed_calls: number;
+  calls_requiring_review: number;
+  failed_processing_calls: number;
+  incomplete_calls?: number;
   decision_counts: DecisionCounts;
+  processing_counts?: ProcessingCounts;
   critical_violations_count: number;
   total_findings_count: number;
   avg_realtime_latency_ms: number | null;
   avg_postcall_latency_ms: number | null;
+  system_health_status: ComponentHealthStatus;
   recent_calls: RecentCallSummary[];
   recent_activity: AuditLogEntry[];
   violation_distribution: ViolationCategoryCount[];
   call_volume: CallVolumePoint[];
   agent_performance: AgentPerformanceMetric[];
+  voice_evidence?: VoiceEvidenceOverviewSummary;
 }

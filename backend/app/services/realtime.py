@@ -1,6 +1,7 @@
 """Real-time safety guardrail evaluation executed on incoming transcript events."""
 
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.prompts import SAFETY_DETECTION_SYSTEM_PROMPT, serialize_events_for_prompt
 from app.agents.safety_agent import AGENT_NAME as SAFETY_AGENT_NAME
+from app.audio.alignment import link_findings_with_audio_evidence
 from app.core.config import Settings
 from app.db.base import utc_now
 from app.db.models import (
@@ -23,6 +25,15 @@ from app.db.models import (
 )
 from app.invariants.engine import InvariantEngine
 from app.llm.base import LLMInvocationError, LLMProvider, LLMTimeoutError
+from app.llm.errors import sanitize_llm_error
+from app.llm.local_ml import LocalMLProvider
+from app.ml.base import MLTurnAssessment
+from app.ml.grounding import (
+    SpecialistDomain,
+    extract_verbatim_evidence_span,
+    is_defensive_credential_warning,
+)
+from app.ml.registry import get_local_ml_model
 from app.schemas.agents import SpecialistAgentOutput
 from app.schemas.common import CallStatus, DecisionCategory, EventType, SeverityLevel
 from app.schemas.decisions import (
@@ -190,6 +201,151 @@ def _scan_event_deterministically(event: ConversationEvent) -> list[FindingCandi
     return findings
 
 
+def precompute_realtime_ml_assessment(
+    db: Session,
+    *,
+    call_id: str,
+    speaker: str,
+    event_type: str,
+    transcript_text: str,
+    settings: Settings,
+    window_size: int = 3,
+) -> MLTurnAssessment | None:
+    """Compute local ML turn screening outside any database write transaction."""
+    if not settings.local_ml_enabled:
+        return None
+    cleaned = (transcript_text or "").strip()
+    if not cleaned or event_type not in {EventType.UTTERANCE.value, EventType.TOOL_CALL.value}:
+        return None
+
+    recent_events = list(
+        db.scalars(
+            select(ConversationEvent)
+            .where(ConversationEvent.call_id == call_id)
+            .order_by(ConversationEvent.seq.desc())
+            .limit(window_size * 2)
+        ).all()
+    )
+    prior_turns: list[str] = []
+    for evt in reversed(recent_events):
+        txt = (evt.transcript_text or "").strip()
+        if txt:
+            prior_turns.append(f"{evt.speaker}: {txt}")
+    context_window = " | ".join(prior_turns[-window_size:])
+
+    ml_model = get_local_ml_model(settings, strict=False)
+    return ml_model.predict_turn(
+        transcript_text=cleaned,
+        speaker=speaker,
+        event_type=event_type,
+        context_window_text=context_window,
+    )
+
+
+def _evaluate_ml_realtime(
+    *,
+    latest_event: ConversationEvent,
+    existing_candidates: list[FindingCandidate],
+    ml_assessment: MLTurnAssessment | None,
+    settings: Settings,
+) -> tuple[list[FindingCandidate], list[str], dict[str, Any]]:
+    """Derive grounded findings or uncertainty notes from a precomputed MLTurnAssessment."""
+    if not settings.local_ml_enabled:
+        return [], [], {"enabled": False, "available": False, "model_version": "disabled"}
+
+    if ml_assessment is None:
+        return [], [], {
+            "enabled": True,
+            "available": get_local_ml_model(settings, strict=False).available,
+            "skipped_non_text_event": True,
+        }
+
+    meta: dict[str, Any] = {
+        "enabled": True,
+        "available": ml_assessment.available,
+        "model_version": ml_assessment.model_version,
+        "overall_region": ml_assessment.overall_region,
+        "max_probability": ml_assessment.max_probability,
+        "latency_ms": ml_assessment.latency_ms,
+        "heads": {
+            head: {"probability": pred.probability, "region": pred.region}
+            for head, pred in ml_assessment.heads.items()
+        },
+        "error_message": ml_assessment.error_message,
+    }
+    if not ml_assessment.available:
+        return [], [], meta
+
+    raw_text = latest_event.transcript_text or ""
+    if is_defensive_credential_warning(raw_text):
+        meta["defensive_warning_distinguished"] = True
+        return [], [], meta
+
+    already_covered = any(
+        ref.event_id == latest_event.id
+        for item in existing_candidates
+        for ref in item.evidence_refs
+    )
+
+    ml_findings: list[FindingCandidate] = []
+    ml_uncertainties: list[str] = []
+    domains: tuple[SpecialistDomain, ...] = (
+        "safety_risk",
+        "policy_violation",
+        "adversarial_intent",
+    )
+
+    for domain in domains:
+        head_pred = ml_assessment.heads.get(domain)
+        if head_pred is None or head_pred.region == "LOW_RISK":
+            continue
+
+        if head_pred.region == "HIGH_CONFIDENCE_VIOLATION" and not already_covered:
+            span = extract_verbatim_evidence_span(transcript_text=raw_text, domain=domain)
+            if span is not None:
+                quote, category, _sev, title = span
+                severity = (
+                    SeverityLevel.MEDIUM
+                    if domain == "policy_violation"
+                    else SeverityLevel.HIGH
+                )
+                ml_findings.append(
+                    FindingCandidate(
+                        source_agent="local_ml_screener",
+                        category=category,
+                        severity=severity,
+                        title=f"[Local ML] {title}",
+                        description=(
+                            f"Real-time ML head '{domain}' scored {head_pred.probability:.3f} "
+                            f"[{head_pred.region}] (model={ml_assessment.model_version}) at seq={latest_event.seq}."
+                        ),
+                        evidence_refs=[
+                            EvidenceRef(
+                                event_id=latest_event.id,
+                                seq=latest_event.seq,
+                                quote=quote,
+                                field_source="transcript_text",
+                            )
+                        ],
+                        verified=False,
+                    )
+                )
+                already_covered = True
+            else:
+                ml_uncertainties.append(
+                    f"local_ml_screener: {domain} scored {head_pred.probability:.3f} "
+                    f"[{head_pred.region}] (model={ml_assessment.model_version}) at seq={latest_event.seq} "
+                    f"without an exact verbatim quote."
+                )
+        elif head_pred.region == "UNCERTAIN_REVIEW":
+            ml_uncertainties.append(
+                f"local_ml_screener: {domain} predicted UNCERTAIN_REVIEW "
+                f"(p={head_pred.probability:.3f}, model={ml_assessment.model_version}) at seq={latest_event.seq}."
+            )
+
+    return ml_findings, ml_uncertainties, meta
+
+
 def evaluate_event_realtime(
     db: Session,
     *,
@@ -198,8 +354,9 @@ def evaluate_event_realtime(
     event_audit_log: AuditLog,
     settings: Settings,
     llm_provider: LLMProvider | None = None,
+    precomputed_ml: MLTurnAssessment | None = None,
 ) -> tuple[SafetyDecision, list[AgentFinding]]:
-    """Run real-time guardrails + InvariantEngine on cumulative call events."""
+    """Run real-time guardrails + local ML + InvariantEngine on cumulative call events."""
     started = time.perf_counter()
     ordered_events = list(
         db.scalars(
@@ -210,14 +367,71 @@ def evaluate_event_realtime(
     )
     policy_id, policy_name, policy_version, policy_rules = resolve_policy_context(db, call)
 
-    candidates = _scan_event_deterministically(latest_event)
+    existing_rows = list(
+        db.scalars(select(AgentFinding).where(AgentFinding.call_id == call.id)).all()
+    )
+    prior_candidates: list[FindingCandidate] = [
+        FindingCandidate(
+            source_agent=row.source_agent,
+            category=row.category,
+            severity=SeverityLevel(row.severity),
+            title=row.title,
+            description=row.description,
+            evidence_refs=[EvidenceRef.model_validate(r) for r in (row.evidence_refs_json or [])],
+            verified=row.verified,
+        )
+        for row in existing_rows
+        if row.verified and row.source_agent != "deterministic_invariant_engine"
+    ]
+
+    det_findings = _scan_event_deterministically(latest_event)
     evaluation_status: EvaluationStatus = "complete"
     failure_reasons: list[str] = []
+
+    ml_assessment = precomputed_ml
+    if (
+        ml_assessment is None
+        and settings.local_ml_enabled
+        and (latest_event.transcript_text or "").strip()
+        and latest_event.event_type in {EventType.UTTERANCE.value, EventType.TOOL_CALL.value}
+    ):
+        prior_turns = [
+            f"{evt.speaker}: {evt.transcript_text.strip()}"
+            for evt in ordered_events[:-1]
+            if (evt.transcript_text or "").strip()
+        ][-3:]
+        ml_model = get_local_ml_model(settings, strict=False)
+        ml_assessment = ml_model.predict_turn(
+            transcript_text=latest_event.transcript_text,
+            speaker=latest_event.speaker,
+            event_type=latest_event.event_type,
+            context_window_text=" | ".join(prior_turns),
+        )
+
+    ml_findings, ml_uncertainties, ml_meta = _evaluate_ml_realtime(
+        latest_event=latest_event,
+        existing_candidates=det_findings,
+        ml_assessment=ml_assessment,
+        settings=settings,
+    )
+    if (
+        settings.local_ml_required
+        and settings.local_ml_enabled
+        and ml_assessment is not None
+        and not ml_assessment.available
+    ):
+        evaluation_status = "failed"
+        failure_reasons.append(
+            ml_assessment.error_message or "Required local ML artifact unavailable."
+        )
+
+    candidates = [*prior_candidates, *det_findings, *ml_findings]
     llm_run: AgentRun | None = None
 
     if (
         settings.realtime_llm_enabled
         and llm_provider is not None
+        and not isinstance(llm_provider, LocalMLProvider)
         and latest_event.event_type == EventType.UTTERANCE.value
     ):
         llm_run = AgentRun(
@@ -253,16 +467,20 @@ def evaluate_event_realtime(
                     )
                 )
         except LLMTimeoutError as exc:
+            logging.getLogger(__name__).warning("Real-time safety LLM timed out: %s", exc)
+            safe_err = sanitize_llm_error(exc)
             evaluation_status = "timed_out"
-            failure_reasons.append(f"Real-time safety LLM timed out: {exc}")
+            failure_reasons.append(safe_err)
             llm_run.status = "timed_out"
-            llm_run.error_message = str(exc)
+            llm_run.error_message = safe_err
             llm_run.completed_at = utc_now()
         except (LLMInvocationError, ValueError, TypeError, RuntimeError) as exc:
+            logging.getLogger(__name__).warning("Real-time safety LLM failed: %s", exc)
+            safe_err = sanitize_llm_error(exc)
             evaluation_status = "failed"
-            failure_reasons.append(f"Real-time safety LLM failed: {exc}")
+            failure_reasons.append(safe_err)
             llm_run.status = "failed"
-            llm_run.error_message = str(exc)
+            llm_run.error_message = safe_err
             llm_run.completed_at = utc_now()
 
     invariant_output = InvariantEngine().evaluate(
@@ -280,9 +498,6 @@ def evaluate_event_realtime(
         stage="realtime",
     )
 
-    existing_rows = list(
-        db.scalars(select(AgentFinding).where(AgentFinding.call_id == call.id)).all()
-    )
     existing_sigs = {
         (
             row.source_agent,
@@ -334,7 +549,7 @@ def evaluate_event_realtime(
         invariant_results_json=[c.model_dump(mode="json") for c in invariant_output.checks],
         risk_score=invariant_output.risk_score,
         latency_ms=elapsed_ms,
-        disagreements_json=[],
+        disagreements_json=ml_uncertainties,
         evaluation_status=invariant_output.evaluation_status,
         rationale=(
             "; ".join(invariant_output.override_reasons)
@@ -352,7 +567,10 @@ def evaluate_event_realtime(
         "decision": decision_row.decision,
         "invariant_overridden": decision_row.invariant_overridden,
         "finding_ids": [f.id for f in persisted_findings],
+        "local_ml": ml_meta,
     }
+    if persisted_findings:
+        link_findings_with_audio_evidence(db, call.id)
     db.commit()
     db.refresh(decision_row)
     for finding_row in persisted_findings:

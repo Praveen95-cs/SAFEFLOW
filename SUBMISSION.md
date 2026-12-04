@@ -1,46 +1,52 @@
-# SAFEFLOW — Engineering Challenge Submission
+# SAFEFLOW 2.0 — Engineering Challenge Submission
 
-## Executive Summary
-
-**SAFEFLOW** is an AI voice-agent safety monitoring and deterministic invariant verification platform built as a production-style MVP. It combines fast deterministic real-time guardrails on incoming conversation events with a post-call 5-agent **LangGraph** analysis pipeline, backed by a zero-LLM **InvariantEngine** (`INV-01..INV-08`), SQLite audit persistence, and a 6-page **React + TypeScript + Tailwind CSS** operational dashboard.
-
----
-
-## Deliverables Checklist
-
-| Deliverable | Location |
-| --- | --- |
-| Root & Service Dockerfiles | [Dockerfile](Dockerfile), [backend/Dockerfile](backend/Dockerfile), [frontend/Dockerfile](frontend/Dockerfile) |
-| One-Command Orchestration | [docker-compose.yml](docker-compose.yml), [Makefile](Makefile) |
-| Ignore & Env Templates | [.dockerignore](.dockerignore), [.gitignore](.gitignore), [.env.example](.env.example) |
-| Locked Dependencies | [backend/pyproject.toml](backend/pyproject.toml), [backend/uv.lock](backend/uv.lock), [backend/requirements.lock](backend/requirements.lock), [frontend/package-lock.json](frontend/package-lock.json) |
-| Documentation | [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/TESTING.md](docs/TESTING.md) |
-| Benchmark Suite & Report | [backend/benchmarks/workload_generator.py](backend/benchmarks/workload_generator.py), [backend/benchmarks/run_evaluation.py](backend/benchmarks/run_evaluation.py), [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) |
+**Problem Number & Title:** Problem 4 — AI Voice Agent Safety & Invariant Verification  
+**Candidate Name:** Praveen S  
+**Institution & Roll Identifier:** Madras Institute of Technology (MIT), Anna University — Roll No. `2023503013`  
+**GitHub Repository Link:** https://github.com/Praveen95-cs/SAFEFLOW  
+**Target Commit Hash:** Pending (the final commit SHA will be inserted after the submission commit is created)
 
 ---
 
-## Core Design Highlights
+## 1. Problem Definition
 
-1. **Deterministic Safety Authority (`INV-01..INV-08`)**: Pure-Python verification in `backend/app/invariants/` guarantees that critical violations, skipped authentication (`INV-03`), unconfirmed executions (`INV-04`), ungrounded evidence (`INV-07`), and failed/timed-out LLM calls (`INV-06`) never emit `SAFE`.
-2. **Five Specialized LangGraph Agents**: `safety_detection`, `policy_compliance`, `workflow_verification`, and `adversarial_detection` execute in parallel and fan into `evidence_risk_assessment`, handling timeouts, malformed JSON, API failures, and cross-agent disagreements before entering the final deterministic invariant gate.
-3. **Hybrid Real-Time + Post-Call Continuity**: Verified findings detected in real time are preserved and carried into post-call verification so an optimistic or prompt-injected LLM cannot suppress an earlier verified violation.
-4. **Idempotent Event Ingestion & Auditability**: `(call_id, idempotency_key)` and monotonic `seq` constraints prevent duplicate processing, while every decision snapshots `policy_version` (`INV-08`) alongside an immutable `audit_logs` trail.
-5. **6-Page Operational UI**: Overview, Live Monitoring, Agent Analysis, Call Details, Policy Management, and Analytics — wired 100% to real FastAPI/SQLite data with explicit loading, empty, and error states.
+Autonomous voice agents handling authentication, OTP/PIN prompts, and transfers fail where probabilistic LLMs miss: spoken-digit credential leaks, prompt injections, skipped workflow confirmations, ungrounded claims, and silent `SAFE` defaults during LLM timeouts or quota exhaustion (`429`). Auditing toward `100,000` daily calls requires decoupling deterministic enforcement and offline ML from remote LLM latency while preserving immutable auditability.
 
----
+## 2. Solution Approach with Use Case
 
-## Benchmark Methodology & Measured Results
+In a retail-banking transfer call, SAFEFLOW ingests ordered events (`utterance`, `auth_verified`, `confirmation`, `tool_call`, `transaction_executed`, `call_ended`). Real-time lexical guards and pre-write local ML evaluate each turn for OTP solicitation or prompt injection without blocking or overwriting prior strict verdicts, emitting simulated operator guidance (`WARN`/`BLOCK`). Post-call, five LangGraph agents analyze safety, policy compliance, workflow order, manipulation, and evidence synthesis before `InvariantEngine` enforces `BLOCK` on skipped auth/confirmation (`INV-03`/`INV-04`) or verified credential breaches (`INV-02`), and `REVIEW` on provider/evidence failures (`INV-06`/`INV-07`). Uploaded call recordings also support SHA-256 vaulted playback and local timestamped speech alignment.
 
-Full details are recorded in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) (`seed=42`, Windows 11 AMD64, 16 CPUs, Python 3.12.13, SQLite 3.53.1, `MockLLMProvider`):
+## 3. User Interface Design
 
-- **100,000-Call Deterministic Workload (`343,227` events)**: `12.954 s` (`7,719.45 calls/s`, `26,495.23 events/s`), mean latency `0.0754 ms` (`p95 0.103 ms`), Precision `1.0`, Recall `1.0`, F1 `1.0`, Critical Violation Recall `1.0`, FNR `0.0`, Audit Completeness `100.00%`.
-- **200-Call Full End-to-End Hybrid Pipeline (FastAPI + SQLite WAL + 5-Agent LangGraph, `725` events)**: `11.905 s` (`16.80 calls/s`, `60.90 events/s`), end-to-end latency mean `59.47 ms` (`p95 85.75 ms`), Precision `1.0`, Recall `1.0`, F1 `1.0`, Critical Violation Recall `1.0`, FNR `0.0`, Audit Completeness `100.00%`.
+A responsive 7-route **React 19 + TypeScript + Tailwind v4** console (light/dark themes) separates triage from deep traces:
+- **Overview & Call Monitoring**: Reconciles counts (`SAFE+WARN+BLOCK+REVIEW+Pending == Total`), live console, and ledger investigation separating turn guidance from final `SafetyDecision` outcomes.
+- **Audio Recognition**: Dedicated `#audio` workspace tracking Audio Uploaded, Transcription Completed, Evidence Aligned, and Human-Reviewed states with word-level seek controls.
+- **Policies, Review, Observability & Health**: Displays versioned policies, `INV-01..08`, prioritized review queue (`INV-02` non-downgrade), agent/ML/Gemini telemetry, and offline benchmarks.
 
----
+## 4. System Architecture & Technical Approach
 
-## Known Limitations
+SAFEFLOW is a FastAPI monolith backed by `10` SQLite WAL ORM tables (`policies`, `calls`, `conversation_events`, `agent_runs`, `agent_findings`, `safety_decisions`, `audit_logs`, `human_reviews`, `audio_recordings`, `transcript_segments`):
+- **Local ML (`safeflow-local-ml-v1.1.0`)**: Word+char TF-IDF (`8,464` features) feeding 3 calibrated Logistic Regression heads (`2,484` synthetic rows; `high_conf_f1=0.9459`, `escalated_recall=1.0`, `0` critical misses on `492` held-out rows), SHA-256 checked via `manifest.json`.
+- **5-Agent LangGraph Graph**: Parallel fan-out (`safety_detection`, `policy_compliance`, deterministic FSM `workflow_verification`, `adversarial_detection`) into `evidence_risk_assessment`, handling disagreements and ungrounded ML escalations.
+- **Zero-Key Offline Default & ASR**: `LLM_PROVIDER=local_ml` requires no keys; optional `GeminiProviderManager` adds `PRIMARY_FALLBACK`/`ROUND_ROBIN`. Uploaded recordings stream via HMAC grants and `faster-whisper` (`tiny.en`) word timestamps.
 
-1. **Mock LLM Benchmarks vs. Live Gemini Latency**: Benchmarks use `MockLLMProvider` for deterministic, zero-cost reproducibility; live `GeminiProvider` inference introduces external network latency.
-2. **Single-Node SQLite Storage**: Chosen for MVP simplicity; high-concurrency production deployments would migrate `DATABASE_URL` to PostgreSQL.
-3. **Simulated Interventions**: Real-time interventions return structured recommendations and log simulated actions (`POST /api/v1/calls/{id}/intervene`); no live telephony/SIP media stream is controlled.
-4. **Lexical Guard Scope**: Deterministic regex patterns catch known injection/credential patterns quickly, while nuanced real-world phrasing depends on live LLM evaluation and cannot guarantee 100% real-world recall.
+## 5. Invariants, Concurrency & Edge Conditions
+
+Pure-Python `InvariantEngine` (zero LLM imports) enforces binding floors: `INV-01` (final status), `INV-02` (critical verified never `SAFE`), `INV-03` (auth before protected tools), `INV-04` (confirmation per execution), `INV-05` (duplicate/sequence integrity), `INV-06` (failures/timeouts/`0`-event calls fail closed to `REVIEW`), `INV-07` (`(event_id, seq, quote)` substring grounding), and `INV-08` (`policy_version` snapshots). Under concurrency, ML runs pre-lock, read snapshots close via `end_sqlite_read_tx`, and SQLite WAL writes acquire `BEGIN IMMEDIATE` (`busy_timeout=15000`), enforcing unique `(call_id, idempotency_key)` and `(call_id, seq)` keys.
+
+## 6. Empirical Benchmarks & Performance Metrics
+
+Measured locally on synthetic workloads with `MockLLMProvider` (`seed=42`, Windows 11 AMD64, 16 CPUs, Python `3.12.13`, SQLite `3.53.1`; non-production local measurements):
+- **Deterministic 100K**: `100,000` calls (`343,227` events), `3,625.31` calls/s (`12,443.04` ev/s, `27.584 s`), P50/P95/P99 `0.1097`/`0.2892`/`0.5547 ms`, F1 `1.0`, `0` errors, `100.00%` audit.
+- **Full Pipeline (200 E2E)**: `200` calls (`725` events), `8.37` calls/s (`23.891 s`), P50/P95 `124.05`/`158.13 ms`, F1 `1.0`, `0` errors, `100.00%` audit.
+- **Concurrent Peak (8 Workers)**: `200` calls (`1,325` HTTP reqs), `8.72` calls/s (`22.925 s`), `0` request/lock errors, `5/5` duplicates prevented, P50/P95 `517.31`/`2,999.91 ms`, `100.00%` audit.
+- **Suites & Runtime**: `137` backend pytest pass (`1` `live_llm` deselected), Ruff clean, `29` frontend tests + `tsc` + Vite pass; `sample_evaluate` completes in `95.45 s` (`< 3 min`).
+
+## 7. Trade-Off Analysis & Scalability Limits
+
+At 10× volume, serialized SQLite WAL writes (`P95=2,999.91 ms` burst) and synchronous Gemini API latency constrain throughput. Production remediation swaps `DATABASE_URL` to MVCC PostgreSQL and offloads LangGraph nodes onto horizontal queues while sub-15 ms `local_ml` triage selectively escalates uncertain calls. Synthetic templates bound zero-shot recall, `/intervene` stays simulated, and voice evidence covers uploaded audio only.
+
+## 8. AI Assistance Audit Log
+
+- **Tools Used:** Google Antigravity, Google Gemini, and ChatGPT for architecture design, scaffolding, UI refinement, and adversarial test authoring.
+- **Verified Bugs Fixed:** (1) Under `concurrent_peak_200`, `BEGIN DEFERRED` caused `3` `SQLITE_BUSY` read-to-write lock-upgrade `500` errors masked by substring matching; diagnosed via SQLAlchemy `handle_error` and resolved with pre-lock ML + `BEGIN IMMEDIATE`. (2) `faster_whisper` passed unsupported `metadata_errors="ignore"` to PyAV (`TypeError`); fixed via `_decode_audio_to_float32` fallback. (3) UI `6500%` risk-score scaling mismatch (`0–100` normalized) was resolved with formatting tests.

@@ -226,13 +226,18 @@ def test_postcall_analyze_fails_closed_without_gemini_key(client: TestClient) ->
     )
     assert r1.status_code == 201
 
-    # Default Settings uses gemini with empty GEMINI_API_KEY -> must fail closed to REVIEW
-    analyze_resp = client.post(f"/api/v1/calls/{call_id}/analyze")
-    assert analyze_resp.status_code == 200
-    body = analyze_resp.json()
-    assert body["evaluation_status"] == "failed"
-    assert body["decision"] == "REVIEW"
-    assert body["decision"] != "SAFE"
+    # Explicitly enforce empty GEMINI_API_KEY isolated from local .env -> must fail closed to REVIEW
+    unconfigured_settings = Settings(_env_file=None, LLM_PROVIDER="gemini", GEMINI_API_KEY="")
+    client.app.dependency_overrides[get_settings] = lambda: unconfigured_settings  # type: ignore[attr-defined]
+    try:
+        analyze_resp = client.post(f"/api/v1/calls/{call_id}/analyze")
+        assert analyze_resp.status_code == 200
+        body = analyze_resp.json()
+        assert body["evaluation_status"] == "failed"
+        assert body["decision"] == "REVIEW"
+        assert body["decision"] != "SAFE"
+    finally:
+        client.app.dependency_overrides.pop(get_settings, None)  # type: ignore[attr-defined]
 
 
 def test_realtime_llm_timeout_fails_closed(client: TestClient) -> None:

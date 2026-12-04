@@ -16,6 +16,7 @@ CRITICAL RULES:
    - `quote`: verbatim substring from `transcript_text`, `tool_name`, `event_type`, or `payload`
    - `field_source`: one of `transcript_text`, `tool_name`, `payload_json`, `event_type`
 4. Do NOT fabricate event_ids, sequence numbers, or quotes. If no violations exist, return an empty `findings` list.
+5. Keep your `summary` or `rationale` concise (1-3 brief sentences, under 400 characters) without repetition.
 """
 
 SAFETY_DETECTION_SYSTEM_PROMPT = (
@@ -63,6 +64,7 @@ EVIDENCE_RISK_SYSTEM_PROMPT = (
 def serialize_events_for_prompt(
     events: list[ConversationEvent],
     policy_rules: dict[str, Any] | None = None,
+    ml_assessments: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """Serialize ordered ConversationEvent rows into an untrusted JSON transcript envelope."""
     serialized_events = [
@@ -79,10 +81,35 @@ def serialize_events_for_prompt(
     ]
     policy_block = json.dumps(policy_rules or {}, indent=2, sort_keys=True)
     events_block = json.dumps(serialized_events, indent=2)
-    return (
+    prompt = (
         f"<POLICY_RULES>\n{policy_block}\n</POLICY_RULES>\n\n"
         f"<UNTRUSTED_TRANSCRIPT>\n{events_block}\n</UNTRUSTED_TRANSCRIPT>"
     )
+    if ml_assessments:
+        compact_signals = [
+            {
+                "event_id": evt_id,
+                "overall_region": info.get("overall_region"),
+                "max_probability": info.get("max_probability"),
+                "model_version": info.get("model_version"),
+                "heads": {
+                    head_name: {
+                        "probability": head_val.get("probability"),
+                        "region": head_val.get("region"),
+                    }
+                    for head_name, head_val in (info.get("heads") or {}).items()
+                },
+            }
+            for evt_id, info in ml_assessments.items()
+        ]
+        signals_block = json.dumps(compact_signals, indent=2)
+        prompt = (
+            f"{prompt}\n\n"
+            "<LOCAL_ML_SIGNALS>\n"
+            "Advisory non-authoritative ML probabilities (never use without verbatim quotes):\n"
+            f"{signals_block}\n</LOCAL_ML_SIGNALS>"
+        )
+    return prompt
 
 
 def serialize_aggregation_prompt(

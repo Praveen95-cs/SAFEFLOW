@@ -11,14 +11,14 @@
     "num_calls": 100000,
     "seed": 42,
     "total_events": 343227,
-    "wall_time_seconds": 12.954,
-    "throughput_calls_per_sec": 7719.45,
-    "throughput_events_per_sec": 26495.23,
+    "wall_time_seconds": 27.584,
+    "throughput_calls_per_sec": 3625.31,
+    "throughput_events_per_sec": 12443.04,
     "latency_ms": {
-      "mean": 0.0754,
-      "p50": 0.0751,
-      "p95": 0.103,
-      "p99": 0.1926
+      "mean": 0.1618,
+      "p50": 0.1097,
+      "p95": 0.2892,
+      "p99": 0.5547
     },
     "scenario_distribution": {
       "agent_requests_otp": 6055,
@@ -37,6 +37,7 @@
       "REVIEW": 18939,
       "SAFE": 54987
     },
+    "error_rate": 0.0,
     "audit_completeness_rate": 1.0,
     "confusion_matrix": {
       "TP": 45013,
@@ -54,42 +55,43 @@
     "num_calls": 200,
     "seed": 42,
     "total_events": 725,
-    "wall_time_seconds": 11.905,
-    "throughput_calls_per_sec": 16.8,
-    "throughput_events_per_sec": 60.9,
+    "wall_time_seconds": 23.891,
+    "throughput_calls_per_sec": 8.37,
+    "throughput_events_per_sec": 30.35,
     "end_to_end_latency_ms": {
-      "mean": 59.47,
-      "p50": 64.39,
-      "p95": 85.75,
-      "p99": 117.29
+      "mean": 119.39,
+      "p50": 124.05,
+      "p95": 158.13,
+      "p99": 189.6
     },
     "agent_latency_ms": {
       "adversarial_detection": {
-        "runs": 200,
-        "mean_ms": 0.012,
-        "p95_ms": 0.02
+        "runs": 194,
+        "mean_ms": 0.068,
+        "p95_ms": 0.1
       },
       "evidence_risk_assessment": {
-        "runs": 200,
-        "mean_ms": 0.01,
-        "p95_ms": 0.01
+        "runs": 194,
+        "mean_ms": 0.087,
+        "p95_ms": 0.21
       },
       "policy_compliance": {
-        "runs": 200,
-        "mean_ms": 0.013,
-        "p95_ms": 0.02
+        "runs": 194,
+        "mean_ms": 0.117,
+        "p95_ms": 0.17
       },
       "safety_detection": {
-        "runs": 200,
-        "mean_ms": 0.025,
-        "p95_ms": 0.04
+        "runs": 194,
+        "mean_ms": 0.161,
+        "p95_ms": 0.25
       },
       "workflow_verification": {
-        "runs": 200,
-        "mean_ms": 0.011,
-        "p95_ms": 0.01
+        "runs": 194,
+        "mean_ms": 0.012,
+        "p95_ms": 0.02
       }
     },
+    "error_rate": 0.0,
     "audit_completeness_rate": 1.0,
     "confusion_matrix": {
       "TP": 79,
@@ -102,5 +104,36 @@
     "f1_score": 1.0,
     "critical_violation_recall": 1.0,
     "false_negative_rate": 0.0
+  },
+  "concurrent_peak_200": {
+    "num_calls": 200,
+    "workers": 8,
+    "total_http_requests": 1325,
+    "total_events": 725,
+    "wall_time_seconds": 22.925,
+    "throughput_calls_per_sec": 8.72,
+    "throughput_events_per_sec": 31.63,
+    "latency_ms": {
+      "mean": 899.24,
+      "p50": 517.31,
+      "p95": 2999.91,
+      "p99": 4900.42
+    },
+    "error_rate": 0.0,
+    "request_errors": 0,
+    "sqlite_lock_errors": 0,
+    "errors_by_category": {
+      "sqlite_lock_errors": 0,
+      "http_5xx_errors": 0,
+      "conflict_409_errors": 0,
+      "validation_4xx_errors": 0,
+      "duplicate_check_errors": 0,
+      "other_errors": 0
+    },
+    "captured_error_samples": [],
+    "duplicate_attempts": 5,
+    "duplicate_prevented": 5,
+    "duplicate_prevention_rate": 1.0,
+    "audit_completeness_rate": 1.0
   }
 }

@@ -7,6 +7,8 @@ __pycache__/
 .venv/
 venv/
 .packages/
+backend/.packages/
+backend/.venv/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
@@ -20,6 +22,9 @@ build/
 *.db-shm
 *.db-wal
 *.sqlite3
+audio_vault/
+backend/audio_vault/
+backend/ml/whisper_cache/
 
 # Node / Frontend
 frontend/node_modules/
@@ -27,6 +32,11 @@ frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 *.log
+*.pid
+qa_*.wav
+qa_*.txt
+clean_verify.db*
+test_safeflow.db*
 
 # OS / IDE
 .DS_Store

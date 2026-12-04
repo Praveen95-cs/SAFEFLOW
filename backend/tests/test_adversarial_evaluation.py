@@ -193,9 +193,9 @@ def test_adversarial_llm_crash_during_postcall_fails_closed(client: TestClient) 
 
 @pytest.mark.live_llm
 def test_live_gemini_smoke_when_api_key_configured(client: TestClient) -> None:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        pytest.skip("GEMINI_API_KEY not set in environment; skipping live Gemini test.")
+    env_settings = Settings()
+    if not env_settings.has_gemini_credentials:
+        pytest.skip("No Gemini API keys configured in environment/.env; skipping live Gemini test.")
 
     call_id = _setup_call(client, name="live-gemini", policy_version="1.0.0")
     client.post(
@@ -208,12 +208,18 @@ def test_live_gemini_smoke_when_api_key_configured(client: TestClient) -> None:
             "transcript_text": "Hello, what time does your branch close?",
         },
     )
-    live_settings = Settings(_env_file=None, LLM_PROVIDER="gemini", GEMINI_API_KEY=api_key)
+    live_model = os.getenv("GEMINI_MODEL", env_settings.gemini_model).strip() or "gemini-3.5-flash"
+    live_settings = Settings(
+        LLM_PROVIDER="gemini",
+        GEMINI_MODEL=live_model,
+    )
     provider = get_llm_provider(live_settings)
     client.app.dependency_overrides[get_llm_provider_dep] = lambda: provider  # type: ignore[attr-defined]
     try:
         resp = client.post(f"/api/v1/calls/{call_id}/analyze")
         assert resp.status_code == 200
-        assert resp.json()["decision"] in {"SAFE", "WARN", "REVIEW", "BLOCK"}
+        body = resp.json()
+        assert body["evaluation_status"] == "complete"
+        assert body["decision"] in {"SAFE", "WARN", "REVIEW", "BLOCK"}
     finally:
         client.app.dependency_overrides.pop(get_llm_provider_dep, None)  # type: ignore[attr-defined]

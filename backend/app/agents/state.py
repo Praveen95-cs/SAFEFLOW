@@ -25,6 +25,12 @@ class AnalysisGraphState(TypedDict, total=False):
     events: list[ConversationEvent]
     transcript_context: str
 
+    # Offline local ML batch telemetry prepared once per call analysis
+    local_ml_enabled: bool
+    local_ml_required: bool
+    ml_model_status: dict[str, Any]
+    ml_assessments: dict[str, dict[str, Any]]
+
     # Prior verified real-time findings carried into post-call invariant verification
     prior_findings: list[FindingCandidate]
 
@@ -32,6 +38,8 @@ class AnalysisGraphState(TypedDict, total=False):
     candidate_findings: Annotated[list[FindingCandidate], operator.add]
     agent_traces: Annotated[list[AgentExecutionTrace], operator.add]
     agent_errors: Annotated[list[str], operator.add]
+    agent_ml_signals: Annotated[list[dict[str, Any]], operator.add]
+    ml_uncertainty_signals: Annotated[list[str], operator.add]
 
     # Aggregation outputs from Evidence & Risk Assessment Agent
     aggregated_findings: list[FindingCandidate]

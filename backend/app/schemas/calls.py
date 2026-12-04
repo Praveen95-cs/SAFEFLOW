@@ -1,12 +1,17 @@
 """Schemas for calls, policies, audit logs, and status responses."""
 
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.common import CallStatus, DecisionCategory, StrictBaseSchema
+from app.schemas.common import (
+    CallStatus,
+    DecisionCategory,
+    ProcessingStatus,
+    StrictBaseSchema,
+    UTCDateTime,
+)
 
 
 class PolicyCreateRequest(StrictBaseSchema):
@@ -30,8 +35,8 @@ class PolicyResponse(BaseModel):
     description: str
     rules_json: dict[str, Any]
     is_active: bool
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
 
 class CallCreateRequest(StrictBaseSchema):
@@ -55,12 +60,13 @@ class CallResponse(BaseModel):
     channel: str
     policy_id: UUID | None
     status: CallStatus
+    processing_status: ProcessingStatus = ProcessingStatus.CREATED
     current_decision: DecisionCategory | None
     metadata_json: dict[str, Any]
-    started_at: datetime
-    ended_at: datetime | None
-    created_at: datetime
-    updated_at: datetime
+    started_at: UTCDateTime
+    ended_at: UTCDateTime | None
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
 
 class CallStatusResponse(BaseModel):
@@ -69,13 +75,14 @@ class CallStatusResponse(BaseModel):
     call_id: UUID
     external_call_id: str
     status: CallStatus
+    processing_status: ProcessingStatus = ProcessingStatus.CREATED
     current_decision: DecisionCategory | None
     event_count: int
     last_seq: int | None
     audit_log_count: int
-    started_at: datetime
-    ended_at: datetime | None
-    updated_at: datetime
+    started_at: UTCDateTime
+    ended_at: UTCDateTime | None
+    updated_at: UTCDateTime
 
 
 class AuditLogResponse(BaseModel):
@@ -90,4 +97,4 @@ class AuditLogResponse(BaseModel):
     resource_type: str
     resource_id: UUID
     details_json: dict[str, Any]
-    created_at: datetime
+    created_at: UTCDateTime

@@ -8,12 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.db.models import Policy
+from app.db.session import begin_sqlite_write_tx
 from app.schemas.calls import PolicyCreateRequest
 from app.services.audit_service import record_audit_log
 
 
 def create_policy(db: Session, payload: PolicyCreateRequest) -> Policy:
     """Persist a new safety/compliance policy and record an audit entry."""
+    begin_sqlite_write_tx(db)
     existing = db.scalar(select(Policy).where(Policy.name == payload.name))
     if existing is not None:
         raise ConflictError(f"Policy with name '{payload.name}' already exists.")

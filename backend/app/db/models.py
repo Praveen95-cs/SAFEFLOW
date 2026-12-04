@@ -6,7 +6,6 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
-    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -17,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
+from app.db.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyMixin, utc_now
 
 
 class Policy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -48,14 +47,15 @@ class Call(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    processing_status: Mapped[str] = mapped_column(String(32), nullable=False, default="CREATED")
     current_decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         default=utc_now,
         nullable=False,
     )
-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     policy: Mapped[Policy | None] = relationship(back_populates="calls")
     events: Mapped[list["ConversationEvent"]] = relationship(
@@ -83,6 +83,15 @@ class Call(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="call",
         cascade="all, delete-orphan",
     )
+    audio_recordings: Mapped[list["AudioRecording"]] = relationship(
+        back_populates="call",
+        cascade="all, delete-orphan",
+    )
+    transcript_segments: Mapped[list["TranscriptSegment"]] = relationship(
+        back_populates="call",
+        cascade="all, delete-orphan",
+        order_by="TranscriptSegment.seq",
+    )
 
 
 class ConversationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -108,7 +117,7 @@ class ConversationEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     tool_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         default=utc_now,
         nullable=False,
     )
@@ -126,6 +135,7 @@ class AgentRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("calls.id", ondelete="CASCADE"),
         nullable=False,
     )
+    execution_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     stage: Mapped[str] = mapped_column(String(32), nullable=False)
     agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
@@ -134,11 +144,11 @@ class AgentRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_output_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         default=utc_now,
         nullable=False,
     )
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     call: Mapped[Call] = relationship(back_populates="agent_runs")
     findings: Mapped[list["AgentFinding"]] = relationship(
@@ -188,6 +198,7 @@ class SafetyDecision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("calls.id", ondelete="CASCADE"),
         nullable=False,
     )
+    execution_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     policy_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("policies.id", ondelete="SET NULL"),
@@ -235,7 +246,7 @@ class AuditLog(UUIDPrimaryKeyMixin, Base):
     resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
     details_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         default=utc_now,
         nullable=False,
     )
@@ -262,7 +273,85 @@ class HumanReview(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     resolution_decision: Mapped[str | None] = mapped_column(String(16), nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     call: Mapped[Call] = relationship(back_populates="human_reviews")
     safety_decision: Mapped[SafetyDecision | None] = relationship(back_populates="human_reviews")
+
+
+class AudioRecording(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Original uploaded call audio recording stored privately outside public static roots."""
+
+    __tablename__ = "audio_recordings"
+    __table_args__ = (Index("ix_audio_recordings_call_created", "call_id", "created_at"),)
+
+    call_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("calls.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_extension: Mapped[str] = mapped_column(String(16), nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sample_rate_hz: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    channels: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    upload_source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual_upload")
+    uploaded_by: Mapped[str] = mapped_column(String(128), nullable=False, default="operator")
+    training_authorized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    retention_until: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    transcription_status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    transcription_engine: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    transcription_engine_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    language_probability: Mapped[float | None] = mapped_column(Float, nullable=True)
+    transcription_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    call: Mapped[Call] = relationship(back_populates="audio_recordings")
+    segments: Mapped[list["TranscriptSegment"]] = relationship(
+        back_populates="audio_recording",
+        cascade="all, delete-orphan",
+        order_by="TranscriptSegment.seq",
+    )
+
+
+class TranscriptSegment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Timestamped ASR segment derived from an original call audio recording."""
+
+    __tablename__ = "transcript_segments"
+    __table_args__ = (
+        UniqueConstraint("audio_recording_id", "seq", name="uq_transcript_segments_audio_seq"),
+        Index("ix_transcript_segments_call_start", "call_id", "start_ms"),
+    )
+
+    call_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("calls.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    audio_recording_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("audio_recordings.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    event_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("conversation_events.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    timestamp_precision: Mapped[str] = mapped_column(String(16), nullable=False, default="segment")
+    words_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    alignment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    call: Mapped[Call] = relationship(back_populates="transcript_segments")
+    audio_recording: Mapped[AudioRecording] = relationship(back_populates="segments")

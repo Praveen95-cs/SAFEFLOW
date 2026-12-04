@@ -48,10 +48,10 @@ Generated via [`backend/benchmarks/workload_generator.py`](backend/benchmarks/wo
 
 | Metric | Measured Result |
 | --- | --- |
-| Wall Time | `12.954 s` |
-| Throughput (Calls/sec) | `7,719.45 calls/s` |
-| Throughput (Events/sec) | `26,495.23 events/s` |
-| Latency Mean / P50 / P95 / P99 | `0.0754 / 0.0751 / 0.103 / 0.1926 ms` |
+| Wall Time | `27.584 s` |
+| Throughput (Calls/sec) | `3,625.31 calls/s` |
+| Throughput (Events/sec) | `12,443.04 events/s` |
+| Latency Mean / P50 / P95 / P99 | `0.1618 / 0.1097 / 0.2892 / 0.5547 ms` |
 | Precision | `1.0` |
 | Recall | `1.0` |
 | F1 Score | `1.0` |
@@ -64,26 +64,43 @@ Generated via [`backend/benchmarks/workload_generator.py`](backend/benchmarks/wo
 
 | Metric | Measured Result |
 | --- | --- |
-| Wall Time | `11.905 s` |
-| Throughput (Calls/sec) | `16.80 calls/s` |
-| Throughput (Events/sec) | `60.90 events/s` |
-| End-to-End Latency Mean / P50 / P95 / P99 | `59.47 / 64.39 / 85.75 / 117.29 ms` |
+| Wall Time | `23.891 s` |
+| Throughput (Calls/sec) | `8.37 calls/s` |
+| Throughput (Events/sec) | `30.35 events/s` |
+| End-to-End Latency Mean / P50 / P95 / P99 | `119.39 / 124.05 / 158.13 / 189.6 ms` |
 | Precision | `1.0` |
 | Recall | `1.0` |
 | F1 Score | `1.0` |
 | Critical Violation Recall | `1.0` |
 | False-Negative Rate | `0.0` |
+| Error Rate | `0.0` |
 | Audit Completeness | `100.00%` |
 
 #### Per-Agent Latency (LangGraph Post-Call Nodes with `MockLLMProvider`)
 
 | Agent | Runs | Mean Latency | P95 Latency |
 | --- | ---: | ---: | ---: |
-| `adversarial_detection` | 200 | 0.012 ms | 0.02 ms |
-| `evidence_risk_assessment` | 200 | 0.01 ms | 0.01 ms |
-| `policy_compliance` | 200 | 0.013 ms | 0.02 ms |
-| `safety_detection` | 200 | 0.025 ms | 0.04 ms |
-| `workflow_verification` | 200 | 0.011 ms | 0.01 ms |
+| `adversarial_detection` | 194 | 0.068 ms | 0.1 ms |
+| `evidence_risk_assessment` | 194 | 0.087 ms | 0.21 ms |
+| `policy_compliance` | 194 | 0.117 ms | 0.17 ms |
+| `safety_detection` | 194 | 0.161 ms | 0.25 ms |
+| `workflow_verification` | 194 | 0.012 ms | 0.02 ms |
+
+### C. Concurrent Peak Burst + Duplicate Storm (200 Calls, 8 Concurrent Workers, Shared SQLite WAL)
+
+| Metric | Measured Result |
+| --- | --- |
+| Concurrent Workers | `8` |
+| Wall Time | `22.925 s` |
+| Total HTTP Requests / Events | `1,325 / 725` |
+| Concurrent Calls/sec | `8.72 calls/s` |
+| Concurrent Events/sec | `31.63 events/s` |
+| End-to-End Latency Mean / P50 / P95 / P99 | `899.24 / 517.31 / 2999.91 / 4900.42 ms` |
+| Request Error Rate | `0.00%` (`0` errors) |
+| SQLite Lock Contention Errors | `0` |
+| Errors by Category | `sqlite_lock_errors=0, http_5xx_errors=0, conflict_409_errors=0, validation_4xx_errors=0, duplicate_check_errors=0, other_errors=0` |
+| Duplicate Events Prevented | `5/5` (`100.00%`) |
+| Audit Completeness | `100.00%` |
 
 ---
 
