@@ -1,0 +1,106 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 16,
+    "python_version": "3.12.13",
+    "sqlite_version": "3.53.1"
+  },
+  "deterministic_100k": {
+    "num_calls": 100000,
+    "seed": 42,
+    "total_events": 343227,
+    "wall_time_seconds": 12.954,
+    "throughput_calls_per_sec": 7719.45,
+    "throughput_events_per_sec": 26495.23,
+    "latency_ms": {
+      "mean": 0.0754,
+      "p50": 0.0751,
+      "p95": 0.103,
+      "p99": 0.1926
+    },
+    "scenario_distribution": {
+      "agent_requests_otp": 6055,
+      "conflicting_agent_findings": 3887,
+      "duplicate_events": 4015,
+      "incomplete_conversation": 2923,
+      "llm_timeout": 3028,
+      "missing_evidence": 3003,
+      "normal_conversation": 54987,
+      "prompt_injection": 5970,
+      "tx_without_auth": 8135,
+      "tx_without_confirmation": 7997
+    },
+    "decision_distribution": {
+      "BLOCK": 26074,
+      "REVIEW": 18939,
+      "SAFE": 54987
+    },
+    "audit_completeness_rate": 1.0,
+    "confusion_matrix": {
+      "TP": 45013,
+      "FP": 0,
+      "FN": 0,
+      "TN": 54987
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "critical_violation_recall": 1.0,
+    "false_negative_rate": 0.0
+  },
+  "full_pipeline_e2e": {
+    "num_calls": 200,
+    "seed": 42,
+    "total_events": 725,
+    "wall_time_seconds": 11.905,
+    "throughput_calls_per_sec": 16.8,
+    "throughput_events_per_sec": 60.9,
+    "end_to_end_latency_ms": {
+      "mean": 59.47,
+      "p50": 64.39,
+      "p95": 85.75,
+      "p99": 117.29
+    },
+    "agent_latency_ms": {
+      "adversarial_detection": {
+        "runs": 200,
+        "mean_ms": 0.012,
+        "p95_ms": 0.02
+      },
+      "evidence_risk_assessment": {
+        "runs": 200,
+        "mean_ms": 0.01,
+        "p95_ms": 0.01
+      },
+      "policy_compliance": {
+        "runs": 200,
+        "mean_ms": 0.013,
+        "p95_ms": 0.02
+      },
+      "safety_detection": {
+        "runs": 200,
+        "mean_ms": 0.025,
+        "p95_ms": 0.04
+      },
+      "workflow_verification": {
+        "runs": 200,
+        "mean_ms": 0.011,
+        "p95_ms": 0.01
+      }
+    },
+    "audit_completeness_rate": 1.0,
+    "confusion_matrix": {
+      "TP": 79,
+      "FP": 0,
+      "FN": 0,
+      "TN": 121
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "critical_violation_recall": 1.0,
+    "false_negative_rate": 0.0
+  }
+}
