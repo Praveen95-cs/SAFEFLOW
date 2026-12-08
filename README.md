@@ -5,7 +5,7 @@
 ### AI Voice Agent Safety & Invariant Verification Platform
 
 **Deterministic guardrail and multi-agent audit platform for continuous verification of autonomous voice agents.**  
-Built for **Yubi Engineering Campus Challenge — Problem 4** *(AI Voice Agent Safety & Invariant Verification at 100,000 Daily Call Scale)*.
+*Continuous AI voice-agent safety monitoring, deterministic invariant enforcement (`INV-01`–`INV-08`), and scalable offline evaluation (benchmarked on synthetic `100,000`-call workloads).*
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -14,7 +14,7 @@ Built for **Yubi Engineering Campus Challenge — Problem 4** *(AI Voice Agent S
 ![Database](https://img.shields.io/badge/Persistence-SQLite_WAL_(BEGIN_IMMEDIATE)-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![Offline ML](https://img.shields.io/badge/Local_ML-safeflow--local--ml--v1.1.0-4B5563?style=flat-square)
 
-[Quick Start](#-quick-start) · [Architecture](#-system-architecture) · [Documentation](#-documentation) · [Benchmarks](#-benchmarks) · [API Reference](docs/API_DOCUMENTATION.md) · [Yubi Submission](SUBMISSION.md)
+[Quick Start](#-quick-start) · [Architecture](#-system-architecture) · [Documentation](#-documentation) · [Benchmarks](#-benchmarks) · [API Reference](docs/API_DOCUMENTATION.md)
 
 </div>
 
@@ -28,7 +28,6 @@ SAFEFLOW continuously audits voice-agent conversations without trusting probabil
 
 | Document | Scope |
 | --- | --- |
-| [**SUBMISSION.md**](SUBMISSION.md) | Official 8-section Yubi Problem 4 submission (`<= 800` words) |
 | [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md) | 5-agent LangGraph topology, FSM state transitions, 10 ORM tables |
 | [**docs/SYSTEM_DESIGN.md**](docs/SYSTEM_DESIGN.md) | Real-time vs. post-call pipelines, SQLite `BEGIN IMMEDIATE`, failover design |
 | [**docs/INVARIANTS.md**](docs/INVARIANTS.md) | Full specification of deterministic invariants `INV-01` through `INV-08` |

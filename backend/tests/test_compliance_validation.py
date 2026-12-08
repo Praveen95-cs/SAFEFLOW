@@ -1,4 +1,4 @@
-"""Yubi compliance validation tests: independent 5-agent tests, reconciliation, and DB failures."""
+"""Compliance validation tests: independent 5-agent tests, reconciliation, and DB failures."""
 
 from __future__ import annotations
 
